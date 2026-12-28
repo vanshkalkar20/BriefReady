@@ -1,7 +1,8 @@
 /**
  * Project-type decision checklist module.
  * Works completely independently of Gemini to guarantee important missing
- * decisions are never silently skipped.
+ * decisions are never silently skipped — while respecting Confirmed features,
+ * Not decided items, Contradictory items, and existing vs. to-create assets.
  */
 
 export const COMMON_DECISIONS = [
@@ -25,7 +26,7 @@ export const COMMON_DECISIONS = [
     key: 'who_provides_content',
     item: 'Who provides content',
     category: 'Content',
-    keywords: ['who provides content', 'content provider', 'content', 'copywriting', 'source assets'],
+    keywords: ['who provides content', 'content provider', 'content', 'copywriting', 'source assets', 'raw footage'],
     reason: 'The request does not state who will provide the required text, images, or assets.',
     priority: 4,
   },
@@ -69,7 +70,7 @@ export const PROJECT_TYPE_CHECKLISTS = {
       key: 'required_features',
       item: 'Required features',
       category: 'Features',
-      keywords: ['required features', 'features', 'functionality', 'capabilities', 'payment', 'booking', 'login'],
+      keywords: ['required features', 'features', 'functionality', 'capabilities', 'payment', 'booking', 'login', 'contact form', 'shopping cart', 'cart', 'admin panel'],
       reason: 'The request does not list the specific features or functionality the website must support.',
       priority: 2,
     },
@@ -77,7 +78,7 @@ export const PROJECT_TYPE_CHECKLISTS = {
       key: 'content',
       item: 'Content',
       category: 'Content',
-      keywords: ['content', 'copy', 'text', 'images', 'photos'],
+      keywords: ['content', 'copy', 'text', 'images', 'photos', 'photographs', 'product descriptions'],
       reason: 'The request does not clarify what content (text, images, media) is needed or ready.',
       priority: 4,
     },
@@ -190,7 +191,7 @@ export const PROJECT_TYPE_CHECKLISTS = {
       key: 'core_features',
       item: 'Core features',
       category: 'Features',
-      keywords: ['core features', 'features', 'functionality', 'screens'],
+      keywords: ['core features', 'features', 'functionality', 'screens', 'customer features', 'admin features', 'login', 'cart', 'payment', 'delivery'],
       reason: 'The request does not list the core features or screens the app must include.',
       priority: 2,
     },
@@ -198,7 +199,7 @@ export const PROJECT_TYPE_CHECKLISTS = {
       key: 'user_types',
       item: 'User types',
       category: 'Scope',
-      keywords: ['user types', 'user roles', 'roles', 'customers', 'admin', 'target users'],
+      keywords: ['user types', 'user roles', 'roles', 'customers', 'admin', 'target users', 'delivery partner'],
       reason: 'The request does not define the types of users or roles the app will serve.',
       priority: 2,
     },
@@ -268,7 +269,7 @@ export const PROJECT_TYPE_CHECKLISTS = {
       key: 'content_type',
       item: 'Content type',
       category: 'Scope',
-      keywords: ['content type', 'blog', 'article', 'website copy', 'social media copy', 'email copy', 'script'],
+      keywords: ['content type', 'blog', 'article', 'website copy', 'social media copy', 'email copy', 'script', 'description'],
       reason: 'The request does not specify what type of content needs to be written.',
       priority: 1,
     },
@@ -347,19 +348,16 @@ function itemCoversDecision(entry, decision) {
   if (!entry || typeof entry.item !== 'string') return false;
   const itemName = entry.item.toLowerCase().trim();
 
-  // Exact or close item-name match
   if (itemName === decision.item.toLowerCase()) {
     return true;
   }
 
-  // Keyword match against item name only — avoid letting "project type" satisfy "scope"
-  // so that broad Scope stays flagged if only the project type name was mentioned!
+  // Do NOT let "project type" satisfy broad "scope"
   if (decision.key === 'scope' && itemName === 'project type') {
     return false;
   }
 
   return decision.keywords.some((kw) => {
-    // Keep "content" check from matching unrelated words like "content writing" project type
     if (kw === 'content' && itemName === 'project type') return false;
     return itemName.includes(kw);
   });
@@ -367,14 +365,67 @@ function itemCoversDecision(entry, decision) {
 
 /**
  * Ensures every relevant decision for the project type is present in the output.
- * Any decision not already addressed by an existing item is appended as Missing (quote: null).
- * Avoids duplicate Missing entries.
+ *
+ * Smart improvements:
+ * - Never duplicates decisions already marked Confirmed, Unclear, Not decided, or Contradictory.
+ * - If concrete features are ALREADY Confirmed, adds "Additional features beyond those listed"
+ *   instead of falsely claiming all core/required features are Missing!
+ * - If client already supplied assets (existing_asset) AND/OR requested content creation
+ *   (needs_creation), avoids emitting misleading generic "Content: Missing" duplicates.
  */
 export function applyDecisionChecklist(items, projectType) {
   const result = Array.isArray(items) ? items.map((entry) => ({ ...entry })) : [];
   const checklist = getChecklistForProjectType(projectType);
 
+  const hasConfirmedFeatures = result.some(
+    (entry) =>
+      entry.status === 'Confirmed' &&
+      (entry.kind === 'feature' ||
+        /contact form|shopping cart|cart|login|payment|admin|feature|booking/i.test(entry.item)),
+  );
+
+  const hasExistingAsset = result.some((entry) => entry.valueState === 'existing_asset');
+  const hasNeedsCreation = result.some((entry) => entry.valueState === 'needs_creation');
+
   for (const decision of checklist) {
+    // Handle Confirmed features vs. additional unknown features cleanly
+    if (
+      (decision.key === 'required_features' || decision.key === 'core_features') &&
+      hasConfirmedFeatures
+    ) {
+      const alreadyHasAdditional = result.some((entry) =>
+        entry.item.toLowerCase().includes('additional features'),
+      );
+      if (!alreadyHasAdditional) {
+        result.push({
+          item: 'Additional features beyond those listed',
+          category: 'Features',
+          status: 'Missing',
+          quote: null,
+          conflictingQuote: null,
+          kind: 'decision',
+          valueState: 'absent',
+          details: null,
+          relationship: 'none',
+          reason:
+            'Some features are already confirmed in the request. Confirm whether any additional features are needed beyond those listed.',
+          origin: 'checklist',
+          checklistKey: `${decision.key}_additional`,
+          priority: decision.priority,
+          quoteVerified: false,
+        });
+      }
+      continue;
+    }
+
+    // Avoid generic "Content" Missing flag when assets/creation have already been separated
+    if (
+      (decision.key === 'content' || decision.key === 'who_provides_content') &&
+      (hasExistingAsset || hasNeedsCreation)
+    ) {
+      continue;
+    }
+
     const alreadyCovered = result.some((entry) => itemCoversDecision(entry, decision));
     if (alreadyCovered) continue;
 
@@ -383,6 +434,11 @@ export function applyDecisionChecklist(items, projectType) {
       category: decision.category,
       status: 'Missing',
       quote: null,
+      conflictingQuote: null,
+      kind: 'decision',
+      valueState: 'absent',
+      details: null,
+      relationship: 'none',
       reason: decision.reason,
       origin: 'checklist',
       checklistKey: decision.key,

@@ -27,13 +27,15 @@ export function isQuoteInText(quote, sourceText) {
 }
 
 /**
- * Verifies every Confirmed and Unclear item's quote against the masked text sent to the AI.
- * Missing items are passed through with quote enforced as null.
+ * Verifies every non-Missing item's quote (Confirmed, Unclear, Not decided, Contradictory)
+ * against the masked text sent to the AI.
  *
- * Returns:
- * - verifiedItems: items that passed verification (plus Missing items)
- * - rejectedItems: Confirmed/Unclear items whose quotes could NOT be verified
- * - allVerified: boolean
+ * Also checks conflictingQuote if present:
+ * - If the primary quote fails verification, the item is rejected.
+ * - If the primary quote is valid but conflictingQuote fails verification,
+ *   the invalid conflictingQuote is stripped (so fabricated conflicts never appear).
+ *
+ * Missing items are passed through with quote enforced as null.
  */
 export function verifyQuotes(items, sourceText) {
   const safeItems = Array.isArray(items) ? items : [];
@@ -47,22 +49,41 @@ export function verifyQuotes(items, sourceText) {
       verifiedItems.push({
         ...entry,
         quote: null,
+        conflictingQuote: null,
         origin: entry.origin || 'ai',
         quoteVerified: false,
       });
       continue;
     }
 
-    // Confirmed and Unclear items MUST have an exact verifiable quote
-    if (isQuoteInText(entry.quote, sourceText)) {
-      verifiedItems.push({
-        ...entry,
-        origin: entry.origin || 'ai',
-        quoteVerified: true,
-      });
-    } else {
+    if (!isQuoteInText(entry.quote, sourceText)) {
       rejectedItems.push(entry);
+      continue;
     }
+
+    let safeConflictingQuote = entry.conflictingQuote || null;
+    let nextStatus = entry.status;
+    let nextRelationship = entry.relationship || 'none';
+    let nextReason = entry.reason;
+
+    if (safeConflictingQuote && !isQuoteInText(safeConflictingQuote, sourceText)) {
+      safeConflictingQuote = null;
+      if (nextStatus === 'Contradictory') {
+        nextStatus = 'Unclear';
+        nextRelationship = 'none';
+        nextReason = `${entry.reason} (A secondary conflicting quote could not be verified and was removed.)`;
+      }
+    }
+
+    verifiedItems.push({
+      ...entry,
+      status: nextStatus,
+      conflictingQuote: safeConflictingQuote,
+      relationship: nextRelationship,
+      reason: nextReason,
+      origin: entry.origin || 'ai',
+      quoteVerified: true,
+    });
   }
 
   return {
@@ -74,7 +95,8 @@ export function verifyQuotes(items, sourceText) {
 
 /**
  * Converts items that still failed quote verification after retry into Missing items.
- * Ensures unsupported requirements NEVER enter the brief as Confirmed or Unclear.
+ * Ensures unsupported requirements NEVER enter the brief as Confirmed, Unclear,
+ * Not decided, or Contradictory.
  */
 export function convertRejectedToMissing(rejectedItems) {
   if (!Array.isArray(rejectedItems) || rejectedItems.length === 0) {
@@ -86,6 +108,11 @@ export function convertRejectedToMissing(rejectedItems) {
     category: entry.category,
     status: 'Missing',
     quote: null,
+    conflictingQuote: null,
+    kind: entry.kind || 'decision',
+    valueState: 'absent',
+    details: null,
+    relationship: 'none',
     reason:
       'Excluded because the supporting quote could not be verified in the original request. Treated as Missing.',
     origin: 'excluded-fallback',

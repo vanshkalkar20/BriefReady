@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertOctagon,
   AlertTriangle,
+  Check,
   CheckCircle2,
   Edit3,
   EyeOff,
-  Check,
+  HelpCircle,
+  ShieldAlert,
   X,
   XCircle,
 } from 'lucide-react';
@@ -26,6 +29,22 @@ const STATUS_META = {
     iconClass: 'text-amber-600',
     highlightClass: 'bg-amber-100 text-amber-950 decoration-amber-500',
   },
+  'Not decided': {
+    label: 'Not decided',
+    badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
+    cardClass: 'border-slate-300',
+    Icon: HelpCircle,
+    iconClass: 'text-slate-600',
+    highlightClass: 'bg-slate-200 text-slate-950 decoration-slate-500',
+  },
+  Contradictory: {
+    label: 'Contradictory',
+    badgeClass: 'bg-orange-50 text-orange-900 border-orange-300',
+    cardClass: 'border-orange-300',
+    Icon: AlertOctagon,
+    iconClass: 'text-orange-600',
+    highlightClass: 'bg-orange-100 text-orange-950 decoration-orange-500',
+  },
   Missing: {
     label: 'Missing',
     badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
@@ -34,6 +53,18 @@ const STATUS_META = {
     iconClass: 'text-rose-600',
     highlightClass: 'bg-rose-100 text-rose-950',
   },
+};
+
+const KIND_LABELS = {
+  deliverable: 'Deliverable',
+  specification: 'Specification',
+  constraint: 'Constraint',
+  preference: 'Preference',
+  decision: 'Decision',
+  feature: 'Feature',
+  asset: 'Asset',
+  output_format: 'Output format',
+  context: 'Context',
 };
 
 /**
@@ -68,22 +99,42 @@ function findQuoteRanges(originalText, quote) {
 function buildHighlightedSegments(originalText, items) {
   if (!originalText) return [];
   const length = originalText.length;
-  // 0 = plain, 1 = Confirmed, 2 = Unclear
+  // 0 = plain, 1 = Confirmed, 2 = Unclear, 3 = Not decided, 4 = Contradictory
   const flags = new Uint8Array(length);
 
   for (const entry of items) {
-    if (entry.status !== 'Confirmed' && entry.status !== 'Unclear') continue;
-    if (!entry.quote) continue;
-    const priority = entry.status === 'Unclear' ? 2 : 1;
-    const ranges = findQuoteRanges(originalText, entry.quote);
-    for (const { start, end } of ranges) {
-      for (let i = start; i < end && i < length; i++) {
-        if (priority > flags[i]) {
-          flags[i] = priority;
+    if (entry.status === 'Missing') continue;
+    const priority =
+      entry.status === 'Contradictory'
+        ? 4
+        : entry.status === 'Not decided'
+          ? 3
+          : entry.status === 'Unclear'
+            ? 2
+            : entry.status === 'Confirmed'
+              ? 1
+              : 0;
+    if (!priority) continue;
+
+    const quotesToHighlight = [entry.quote, entry.conflictingQuote].filter(Boolean);
+    for (const q of quotesToHighlight) {
+      const ranges = findQuoteRanges(originalText, q);
+      for (const { start, end } of ranges) {
+        for (let i = start; i < end && i < length; i++) {
+          if (priority > flags[i]) {
+            flags[i] = priority;
+          }
         }
       }
     }
   }
+
+  const flagToStatus = {
+    4: 'Contradictory',
+    3: 'Not decided',
+    2: 'Unclear',
+    1: 'Confirmed',
+  };
 
   const segments = [];
   let segStart = 0;
@@ -94,7 +145,7 @@ function buildHighlightedSegments(originalText, items) {
     if (nextFlag !== currentFlag) {
       segments.push({
         text: originalText.slice(segStart, i),
-        status: currentFlag === 2 ? 'Unclear' : currentFlag === 1 ? 'Confirmed' : null,
+        status: flagToStatus[currentFlag] || null,
       });
       segStart = i;
       currentFlag = nextFlag;
@@ -130,6 +181,7 @@ export default function ReviewSection({
   originalText,
   projectType,
   items,
+  securityNotices = [],
   validation,
   preparedMeta,
   onUpdateItem,
@@ -143,10 +195,18 @@ export default function ReviewSection({
     [originalText, items],
   );
 
+  const contradictoryItems = items.filter((i) => i.status === 'Contradictory');
   const confirmedItems = items.filter((i) => i.status === 'Confirmed');
   const unclearItems = items.filter((i) => i.status === 'Unclear');
+  const notDecidedItems = items.filter((i) => i.status === 'Not decided');
   const missingItems = items.filter((i) => i.status === 'Missing');
-  const orderedItems = [...confirmedItems, ...unclearItems, ...missingItems];
+  const orderedItems = [
+    ...contradictoryItems,
+    ...confirmedItems,
+    ...unclearItems,
+    ...notDecidedItems,
+    ...missingItems,
+  ];
 
   function startEditing(entry) {
     setEditingId(entry.id);
@@ -195,6 +255,12 @@ export default function ReviewSection({
           <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-slate-700 capitalize">
             Type: {projectType}
           </span>
+          {contradictoryItems.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-orange-300 bg-orange-50 px-2.5 py-1 text-orange-900">
+              <AlertOctagon className="h-3.5 w-3.5" aria-hidden="true" />
+              {contradictoryItems.length} Contradictory
+            </span>
+          )}
           <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-emerald-800">
             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
             {confirmedItems.length} Confirmed
@@ -203,12 +269,37 @@ export default function ReviewSection({
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
             {unclearItems.length} Unclear
           </span>
+          {notDecidedItems.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-slate-800">
+              <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              {notDecidedItems.length} Not decided
+            </span>
+          )}
           <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-rose-800">
             <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
             {missingItems.length} Missing
           </span>
         </div>
       </div>
+
+      {/* Security notices: isolated prompt-injection instructions (never enter brief/questions) */}
+      {securityNotices?.length > 0 && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2.5 rounded-xl border border-slate-400 bg-slate-100 px-4 py-3 text-sm text-slate-900"
+        >
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-slate-700" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-semibold">Ignored embedded instruction (security notice)</p>
+            {securityNotices.map((notice, idx) => (
+              <p key={idx} className="text-xs text-slate-700">
+                {notice.reason}{' '}
+                <span className="font-medium text-slate-900">&ldquo;{notice.quote}&rdquo;</span>
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Validation warning banner (shown whenever unsupported AI quotes were excluded) */}
       {validation?.warnings?.length > 0 && (
@@ -263,6 +354,14 @@ export default function ReviewSection({
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-3 w-3 rounded bg-amber-200 border border-amber-400" aria-hidden="true" />
                 Unclear / vague wording
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded bg-slate-300 border border-slate-400" aria-hidden="true" />
+                Not decided
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-3 w-3 rounded bg-orange-200 border border-orange-400" aria-hidden="true" />
+                Contradictory
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-3 w-3 rounded bg-rose-200 border border-rose-400" aria-hidden="true" />
@@ -401,6 +500,11 @@ export default function ReviewSection({
                             <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                               {entry.category}
                             </span>
+                            {entry.kind && KIND_LABELS[entry.kind] && (
+                              <span className="rounded border border-blue-100 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
+                                {KIND_LABELS[entry.kind]}
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -429,10 +533,31 @@ export default function ReviewSection({
                           No supporting information found in the request.
                         </p>
                       ) : (
-                        <blockquote className="mt-2 rounded-lg border-l-2 border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-800">
-                          <span className="font-medium text-slate-500">Quote: </span>
-                          &ldquo;{entry.quote}&rdquo;
-                        </blockquote>
+                        <div className="mt-2 space-y-1.5">
+                          <blockquote className="rounded-lg border-l-2 border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-800">
+                            <span className="font-medium text-slate-500">Quote: </span>
+                            &ldquo;{entry.quote}&rdquo;
+                          </blockquote>
+                          {entry.conflictingQuote && (
+                            <blockquote
+                              className={`rounded-lg border-l-2 px-3 py-1.5 text-xs ${
+                                entry.status === 'Contradictory'
+                                  ? 'border-orange-400 bg-orange-50 text-orange-950'
+                                  : 'border-blue-300 bg-blue-50/60 text-slate-800'
+                              }`}
+                            >
+                              <span className="font-medium text-slate-600">
+                                {entry.status === 'Contradictory' ? 'Conflicting quote: ' : 'Paired quote: '}
+                              </span>
+                              &ldquo;{entry.conflictingQuote}&rdquo;
+                            </blockquote>
+                          )}
+                          {entry.details && (
+                            <p className="text-xs font-medium text-slate-700">
+                              Detail: {entry.details}
+                            </p>
+                          )}
+                        </div>
                       )}
 
                       <div className="mt-2 flex flex-wrap items-end justify-between gap-2">

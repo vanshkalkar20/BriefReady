@@ -1,5 +1,9 @@
 import { verifyQuotes, convertRejectedToMissing } from './quoteVerifier.js';
 import { applyVagueWordCheck } from './vagueWordDetector.js';
+import {
+  separateSecurityNotices,
+  applySemanticClassification,
+} from './semanticClassifier.js';
 import { applyDecisionChecklist } from './decisionChecklist.js';
 
 /**
@@ -23,20 +27,31 @@ function deduplicateItems(items) {
 
 /**
  * Runs the full deterministic safety pipeline on a Zod-validated AI extraction:
- * 1. Verifies every Confirmed/Unclear quote literally exists in the masked text.
- * 2. Converts any still-rejected items to Missing with visible warnings.
- * 3. Runs the independent vague-word detector.
- * 4. Applies the project-type decision checklist.
- * 5. Assigns stable IDs and returns transparent validation metadata.
+ * 1. Separates embedded prompt-injection instructions into securityNotices.
+ * 2. Verifies every non-Missing quote literally exists in the masked text.
+ * 3. Converts any still-rejected items to Missing with visible warnings.
+ * 4. Runs the independent vague-word detector.
+ * 5. Applies semantic classification (Not decided, Contradictory, kinds, valueStates).
+ * 6. Applies the project-type decision checklist.
+ * 7. Deduplicates Missing entries and assigns stable IDs.
  */
 export function runDeterministicSafetyChecks({
   projectType,
   aiItems,
+  securityNotices: aiSecurityNotices = [],
   maskedText,
   schemaRetried = false,
   quoteRetried = false,
 }) {
-  const verification = verifyQuotes(aiItems, maskedText);
+  // 1. Isolate prompt-injection instructions out of project requirements
+  const { cleanItems, securityNotices } = separateSecurityNotices({
+    items: aiItems,
+    securityNotices: aiSecurityNotices,
+    sourceText: maskedText,
+  });
+
+  // 2. Verify quotes strictly (normalising case & whitespace only)
+  const verification = verifyQuotes(cleanItems, maskedText);
   const excludedFallbacks = convertRejectedToMissing(verification.rejectedItems);
   const warnings = [];
 
@@ -47,9 +62,31 @@ export function runDeterministicSafetyChecks({
     );
   }
 
+  // Only keep verified security notices too
+  const verifiedNotices = securityNotices.filter((notice) => {
+    if (!notice?.quote) return false;
+    const check = verifyQuotes(
+      [{ item: 'Security notice', category: 'Security', status: 'Unclear', quote: notice.quote, reason: notice.reason }],
+      maskedText,
+    );
+    return check.allVerified;
+  });
+
+  // 3. Independent vague-word check (skips security-notice text by scanning clean text only)
+  let textForVagueCheck = maskedText || '';
+  for (const notice of verifiedNotices) {
+    textForVagueCheck = textForVagueCheck.replace(notice.quote, ' ');
+  }
   const afterVerification = [...verification.verifiedItems, ...excludedFallbacks];
-  const afterVagueCheck = applyVagueWordCheck(afterVerification, maskedText);
-  const afterChecklist = applyDecisionChecklist(afterVagueCheck, projectType);
+  const afterVagueCheck = applyVagueWordCheck(afterVerification, textForVagueCheck);
+
+  // 4. Explicit states (Not decided, Contradictory, conditional, existing_asset, needs_creation)
+  const afterSemantic = applySemanticClassification(afterVagueCheck, textForVagueCheck);
+
+  // 5. Project-type decision checklist
+  const afterChecklist = applyDecisionChecklist(afterSemantic, projectType);
+
+  // 6. Deduplicate & assign stable IDs
   const finalItems = deduplicateItems(afterChecklist).map((entry, idx) => ({
     ...entry,
     id: `req-${idx + 1}`,
@@ -59,6 +96,7 @@ export function runDeterministicSafetyChecks({
   return {
     projectType: projectType || 'unknown',
     items: finalItems,
+    securityNotices: verifiedNotices,
     validation: {
       schemaRetried,
       quoteRetried,

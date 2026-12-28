@@ -211,11 +211,13 @@ export default async function handler(req, res) {
       // checks on the first valid extraction (so rejected items are safely excluded as Missing).
     }
 
-    // Run full deterministic safety pipeline: re-verify quotes, exclude unverified items
-    // as Missing with a visible warning, detect vague words, and apply project-type checklist.
+    // Run full deterministic safety pipeline: isolate prompt injections, re-verify quotes,
+    // exclude unverified items as Missing with a visible warning, detect vague words,
+    // classify explicit states/contradictions, and apply project-type checklist.
     const safeResult = runDeterministicSafetyChecks({
       projectType: extraction.data.projectType,
       aiItems: extraction.data.items,
+      securityNotices: extraction.data.securityNotices || [],
       maskedText: prepared.maskedText,
       schemaRetried,
       quoteRetried,
@@ -224,6 +226,7 @@ export default async function handler(req, res) {
     sendJson(res, 200, {
       projectType: safeResult.projectType,
       items: safeResult.items,
+      securityNotices: safeResult.securityNotices,
       preparedMeta: {
         maskedText: prepared.maskedText,
         sentenceCount: prepared.sentences.length,

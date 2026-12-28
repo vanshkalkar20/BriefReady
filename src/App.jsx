@@ -134,6 +134,7 @@ export default function App() {
       setAnalysis({
         projectType: detectedType,
         items: verifiedItems,
+        securityNotices: Array.isArray(data.securityNotices) ? data.securityNotices : [],
         validation: data.validation || { warnings: [], excludedItems: [] },
         preparedMeta: {
           maskedEmails: prepared.emailCount,
@@ -226,6 +227,7 @@ export default function App() {
         name,
         checked: false,
         status: 'Manual',
+        group: 'manual',
         quote: null,
         source: 'manual',
         userEdited: false,
@@ -314,6 +316,7 @@ export default function App() {
               originalText={originalRequest}
               projectType={analysis.projectType}
               items={analysis.items}
+              securityNotices={analysis.securityNotices}
               validation={analysis.validation}
               preparedMeta={analysis.preparedMeta}
               onUpdateItem={handleUpdateRequirement}

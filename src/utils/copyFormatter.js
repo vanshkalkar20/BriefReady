@@ -16,12 +16,16 @@ export function formatBriefForCopy(briefFields = [], deliverables = []) {
     lines.push('');
   }
 
-  const verifiedDeliverables = deliverables.filter((d) => d.source !== 'manual');
-  const manualDeliverables = deliverables.filter((d) => d.source === 'manual');
+  const confirmed = deliverables.filter((d) => d.source !== 'manual' && d.group === 'confirmed');
+  const conditional = deliverables.filter((d) => d.source !== 'manual' && d.group === 'conditional');
+  const discuss = deliverables.filter(
+    (d) => d.source !== 'manual' && (d.group === 'discuss' || (!d.group && d.status !== 'Confirmed')),
+  );
+  const manual = deliverables.filter((d) => d.source === 'manual');
 
-  if (verifiedDeliverables.length > 0) {
-    lines.push('Deliverables Checklist (From Review):');
-    for (const item of verifiedDeliverables) {
+  if (confirmed.length > 0) {
+    lines.push('Confirmed Deliverables:');
+    for (const item of confirmed) {
       const mark = item.checked ? '[x]' : '[ ]';
       const editedTag = item.userEdited ? ' [Edited manually]' : '';
       lines.push(`${mark} ${item.name}${editedTag}`);
@@ -29,9 +33,29 @@ export function formatBriefForCopy(briefFields = [], deliverables = []) {
     lines.push('');
   }
 
-  if (manualDeliverables.length > 0) {
-    lines.push('Manually Added Deliverables (Not Quote-Verified):');
-    for (const item of manualDeliverables) {
+  if (conditional.length > 0) {
+    lines.push('Conditional / Unclear Deliverables:');
+    for (const item of conditional) {
+      const mark = item.checked ? '[x]' : '[ ]';
+      const editedTag = item.userEdited ? ' [Edited manually]' : '';
+      lines.push(`${mark} ${item.name}${editedTag}`);
+    }
+    lines.push('');
+  }
+
+  if (discuss.length > 0) {
+    lines.push('Items to Be Discussed (Not Deliverables):');
+    for (const item of discuss) {
+      const mark = item.checked ? '[x]' : '[ ]';
+      const editedTag = item.userEdited ? ' [Edited manually]' : '';
+      lines.push(`${mark} ${item.name}${editedTag}`);
+    }
+    lines.push('');
+  }
+
+  if (manual.length > 0) {
+    lines.push('Manually Added Items (Not Quote-Verified):');
+    for (const item of manual) {
       const mark = item.checked ? '[x]' : '[ ]';
       lines.push(`${mark} ${item.name}`);
     }
@@ -42,15 +66,10 @@ export function formatBriefForCopy(briefFields = [], deliverables = []) {
 }
 
 export function formatQuestionsForCopy(questions = []) {
-  const lines = [
-    'Clarification Questions Before We Begin:',
-    '',
-  ];
-
+  const lines = ['Clarification Questions Before We Begin:', ''];
   questions.forEach((q, idx) => {
     lines.push(`${idx + 1}. ${q.text.trim()}`);
   });
-
   return lines.join('\n').trim();
 }
 

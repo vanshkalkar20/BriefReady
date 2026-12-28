@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import {
+  AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  HelpCircle,
   ListChecks,
   Plus,
   Trash2,
@@ -20,8 +22,18 @@ const STATUS_BADGE = {
     className: 'bg-amber-50 text-amber-900 border-amber-300',
     Icon: AlertTriangle,
   },
+  'Not decided': {
+    label: 'Not decided',
+    className: 'bg-slate-100 text-slate-800 border-slate-300',
+    Icon: HelpCircle,
+  },
+  Contradictory: {
+    label: 'Conflict',
+    className: 'bg-orange-50 text-orange-900 border-orange-300',
+    Icon: AlertOctagon,
+  },
   Missing: {
-    label: 'To be confirmed',
+    label: 'To discuss',
     className: 'bg-rose-50 text-rose-800 border-rose-200',
     Icon: XCircle,
   },
@@ -96,7 +108,17 @@ export default function DeliverablesSection({
 }) {
   const [newItemText, setNewItemText] = useState('');
 
-  const verifiedItems = deliverables.filter((d) => d.source !== 'manual');
+  const confirmedItems = deliverables.filter(
+    (d) => d.source !== 'manual' && d.group === 'confirmed',
+  );
+  const conditionalItems = deliverables.filter(
+    (d) => d.source !== 'manual' && d.group === 'conditional',
+  );
+  const discussItems = deliverables.filter(
+    (d) =>
+      d.source !== 'manual' &&
+      (d.group === 'discuss' || (!d.group && d.status !== 'Confirmed')),
+  );
   const manualItems = deliverables.filter((d) => d.source === 'manual');
 
   function handleAddSubmit(event) {
@@ -122,23 +144,23 @@ export default function DeliverablesSection({
           3. Deliverables Checklist
         </h2>
         <p className="mt-1 text-sm text-slate-600">
-          Tick items to confirm what you plan to include, edit names inline, or add your own
-          items below. Manually added items stay separated from quote-verified items.
+          Separates confirmed deliverables from conditional deliverables and open decisions to
+          discuss. Project types, specs, and revision limits are not listed as deliverables.
         </p>
       </div>
 
-      {/* Verified & To Be Confirmed items */}
+      {/* A. Confirmed deliverables */}
       <div className="mt-4">
-        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          From verified review ({verifiedItems.length})
+        <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-emerald-800">
+          Confirmed deliverables ({confirmedItems.length})
         </h3>
-        {verifiedItems.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">
-            All generated items were removed. Add manual deliverables below if needed.
+        {confirmedItems.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+            No specific deliverables are explicitly confirmed yet.
           </p>
         ) : (
           <ul className="space-y-2">
-            {verifiedItems.map((item) => (
+            {confirmedItems.map((item) => (
               <DeliverableRow
                 key={item.id}
                 item={item}
@@ -150,6 +172,46 @@ export default function DeliverablesSection({
           </ul>
         )}
       </div>
+
+      {/* B. Conditional / unclear deliverables */}
+      {conditionalItems.length > 0 && (
+        <div className="mt-5">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-amber-800">
+            Conditional / unclear deliverables ({conditionalItems.length})
+          </h3>
+          <ul className="space-y-2">
+            {conditionalItems.map((item) => (
+              <DeliverableRow
+                key={item.id}
+                item={item}
+                onToggle={onToggle}
+                onRename={onRename}
+                onRemove={onRemove}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* C. Items to be discussed (unresolved project decisions, NOT deliverables) */}
+      {discussItems.length > 0 && (
+        <div className="mt-5">
+          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600">
+            Items to be discussed — not deliverables ({discussItems.length})
+          </h3>
+          <ul className="space-y-2">
+            {discussItems.map((item) => (
+              <DeliverableRow
+                key={item.id}
+                item={item}
+                onToggle={onToggle}
+                onRename={onRename}
+                onRemove={onRemove}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Manually added items kept separate */}
       <div className="mt-6 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">

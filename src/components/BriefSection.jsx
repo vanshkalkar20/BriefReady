@@ -1,4 +1,13 @@
-import { AlertTriangle, Check, CheckCircle2, Copy, FileText, XCircle } from 'lucide-react';
+import {
+  AlertOctagon,
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  FileText,
+  HelpCircle,
+  XCircle,
+} from 'lucide-react';
 
 const STATUS_BADGES = {
   Confirmed: {
@@ -10,6 +19,16 @@ const STATUS_BADGES = {
     label: 'Needs clarification',
     className: 'bg-amber-50 text-amber-900 border-amber-300',
     Icon: AlertTriangle,
+  },
+  'Not decided': {
+    label: 'Not decided',
+    className: 'bg-slate-100 text-slate-800 border-slate-300',
+    Icon: HelpCircle,
+  },
+  Contradictory: {
+    label: 'Conflict — resolve',
+    className: 'bg-orange-50 text-orange-900 border-orange-300',
+    Icon: AlertOctagon,
   },
   Missing: {
     label: 'To be confirmed',

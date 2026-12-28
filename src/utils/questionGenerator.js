@@ -1,316 +1,468 @@
 /**
- * Deterministic client question generator.
- * Produces 5–7 prioritised, plain-English clarification questions derived strictly
- * from Missing and Unclear decisions — never from unrestricted AI output.
+ * Context-aware deterministic client question generator.
  *
- * Priority order:
- * 1. Project scope
- * 2. Required features
- * 3. Deadline
- * 4. Content and resources
- * 5. Platform or technical requirements
- * 6. Definition of done
- * 7. Design preferences and style
+ * Rules:
+ * - Derives 5–7 prioritised questions strictly from Missing, Unclear, Not decided,
+ *   Conditional, and Contradictory items.
+ * - NEVER repeats questions whose answer is already Confirmed.
+ * - Quotes BOTH conflicting statements for contradictions.
+ * - Uses discovery-stage questions for exploratory/unknown project types
+ *   (no premature revision/sign-off questions).
  */
-
-const QUESTION_TEMPLATES = [
-  {
-    key: 'scope_pages',
-    priority: 1,
-    topic: 'Scope',
-    keywords: ['number of pages', 'page count', 'pages', 'sitemap'],
-    missingQuestion: 'How many pages or sections should the website include, and what are they?',
-    unclearQuestion: (q) => `You mentioned "${q}" — exactly how many pages or sections should be included?`,
-  },
-  {
-    key: 'scope_variations',
-    priority: 1,
-    topic: 'Scope',
-    keywords: ['number of variations', 'variation', 'variations', 'concepts'],
-    missingQuestion: 'How many initial logo concepts or variations would you like to review?',
-    unclearQuestion: (q) => `You mentioned "${q}" — how many logo concepts or variations do you expect?`,
-  },
-  {
-    key: 'scope_duration',
-    priority: 1,
-    topic: 'Scope',
-    keywords: ['final video duration', 'duration', 'runtime', 'length'],
-    missingQuestion: 'How many videos do you need, and what is the target duration for each final video?',
-    unclearQuestion: (q) => `You mentioned "${q}" — how many videos and what exact final length do you need?`,
-  },
-  {
-    key: 'scope_word_count',
-    priority: 1,
-    topic: 'Scope',
-    keywords: ['word count', 'words'],
-    missingQuestion: 'How many pieces of content do you need, and what is the target word count for each?',
-    unclearQuestion: (q) => `You mentioned "${q}" — what exact word count or number of pieces are you expecting?`,
-  },
-  {
-    key: 'scope_content_type',
-    priority: 1,
-    topic: 'Scope',
-    keywords: ['content type'],
-    missingQuestion: 'What exact type of content do you need written (for example, website copy, blog posts, or social captions)?',
-    unclearQuestion: (q) => `Could you clarify what exact content type "${q}" covers?`,
-  },
-  {
-    key: 'scope_brand_identity',
-    priority: 1,
-    topic: 'Scope',
-    keywords: ['brand identity'],
-    missingQuestion: 'Which brand identity items should be included (for example, logo, business cards, social templates, or brand guide)?',
-    unclearQuestion: (q) => `You mentioned "${q}" — which exact brand identity items should be included?`,
-  },
-  {
-    key: 'scope_general',
-    priority: 1,
-    topic: 'Scope',
-    keywords: ['scope', 'open-ended', 'etc', 'complexity', 'simple'],
-    missingQuestion: 'Could you list the exact deliverables and boundaries you want included in this project?',
-    unclearQuestion: (q) => `You mentioned "${q}" — could you list the exact items included so nothing is left open-ended?`,
-  },
-  {
-    key: 'features_core',
-    priority: 2,
-    topic: 'Features',
-    keywords: ['required features', 'core features', 'editing requirements', 'features', 'functionality'],
-    missingQuestion: 'Which specific features or functions are must-haves for this project?',
-    unclearQuestion: (q) => `You mentioned "${q}" — which exact features or editing elements must be included?`,
-  },
-  {
-    key: 'features_usage',
-    priority: 2,
-    topic: 'Scope',
-    keywords: ['intended usage', 'usage'],
-    missingQuestion: 'Where will the final work be used (for example, website, print, social media, or app icon)?',
-    unclearQuestion: (q) => `Could you confirm all places where "${q}" will be used?`,
-  },
-  {
-    key: 'features_users',
-    priority: 2,
-    topic: 'Features',
-    keywords: ['user types', 'target audience', 'audience', 'roles'],
-    missingQuestion: 'Who are the main users or target audience for this project?',
-    unclearQuestion: (q) => `You mentioned "${q}" — could you describe the specific user types or target audience?`,
-  },
-  {
-    key: 'features_logo_req',
-    priority: 2,
-    topic: 'Scope',
-    keywords: ['logo requirements'],
-    missingQuestion: 'Do you already have a logo to work from, or should a new logo or refresh be included?',
-    unclearQuestion: (q) => `Regarding "${q}" — do you need a brand-new logo or updates to an existing one?`,
-  },
-  {
-    key: 'deadline',
-    priority: 3,
-    topic: 'Deadline',
-    keywords: ['deadline', 'timeline', 'delivery date', 'due date', 'quickly', 'asap', 'soon', 'fast'],
-    missingQuestion: 'What is your target deadline or preferred delivery date?',
-    unclearQuestion: (q) => `You mentioned "${q}" — what exact delivery date or timeframe are you aiming for?`,
-  },
-  {
-    key: 'content_footage',
-    priority: 4,
-    topic: 'Content',
-    keywords: ['source footage', 'raw footage', 'footage'],
-    missingQuestion: 'Will you provide the raw footage, and roughly how much footage will need to be reviewed?',
-    unclearQuestion: (q) => `You mentioned "${q}" — who is providing the raw footage and what format/length is it?`,
-  },
-  {
-    key: 'content_language',
-    priority: 4,
-    topic: 'Content',
-    keywords: ['language'],
-    missingQuestion: 'Which language (and regional spelling, if relevant) should the content be written in?',
-    unclearQuestion: (q) => `Could you confirm the exact language expected for "${q}"?`,
-  },
-  {
-    key: 'content_general',
-    priority: 4,
-    topic: 'Content',
-    keywords: ['who provides content', 'content'],
-    missingQuestion: 'Who will provide the text, images, and other content/assets needed for this project?',
-    unclearQuestion: (q) => `You mentioned "${q}" — will you supply all final content and assets, or should we create any of them?`,
-  },
-  {
-    key: 'tech_platform_app',
-    priority: 5,
-    topic: 'Platform / Technical',
-    keywords: ['target platform'],
-    missingQuestion: 'Should this app be built for iOS, Android, or both?',
-    unclearQuestion: (q) => `You mentioned "${q}" — which exact platforms (iOS, Android, or both) must be supported?`,
-  },
-  {
-    key: 'tech_platform_web',
-    priority: 5,
-    topic: 'Platform / Technical',
-    keywords: ['platform or technology', 'platform', 'technology', 'tech stack'],
-    missingQuestion: 'Do you have a preferred platform, CMS, or technology stack, or should I recommend options?',
-    unclearQuestion: (q) => `You mentioned "${q}" — do you have a specific platform or technology requirement?`,
-  },
-  {
-    key: 'tech_backend',
-    priority: 5,
-    topic: 'Platform / Technical',
-    keywords: ['backend requirements', 'backend', 'database', 'api'],
-    missingQuestion: 'Does the app need a backend server, database, or user accounts, or only front-end screens?',
-    unclearQuestion: (q) => `Regarding "${q}" — what backend, data storage, or login functionality is needed?`,
-  },
-  {
-    key: 'tech_hosting',
-    priority: 5,
-    topic: 'Platform / Technical',
-    keywords: ['hosting/domain', 'hosting', 'domain'],
-    missingQuestion: 'Do you already have a domain and hosting set up, or should setup be part of this scope?',
-    unclearQuestion: (q) => `Regarding "${q}" — who will handle domain registration and hosting setup?`,
-  },
-  {
-    key: 'tech_formats',
-    priority: 5,
-    topic: 'Deliverables / Format',
-    keywords: ['required file formats', 'file formats', 'output format', 'brand guidelines'],
-    missingQuestion: 'Which exact final file formats, sizes, or guidelines documents do you need delivered?',
-    unclearQuestion: (q) => `You mentioned "${q}" — which exact file formats or dimensions do you need?`,
-  },
-  {
-    key: 'done_distribution',
-    priority: 6,
-    topic: 'Definition of Done',
-    keywords: ['app distribution', 'distribution', 'app store', 'play store'],
-    missingQuestion: 'Should publishing to the Apple App Store or Google Play Store be included, or only the ready-to-submit build?',
-    unclearQuestion: (q) => `Regarding "${q}" — are store submissions and approvals included in our scope?`,
-  },
-  {
-    key: 'done_criteria',
-    priority: 6,
-    topic: 'Definition of Done',
-    keywords: ['definition of done', 'acceptance criteria', 'completion'],
-    missingQuestion: 'What must be true for you to consider this project complete and ready for sign-off?',
-    unclearQuestion: (q) => `Could you clarify what counts as finished for "${q}"?`,
-  },
-  {
-    key: 'design_style',
-    priority: 7,
-    topic: 'Design & Style',
-    keywords: ['modern', 'clean', 'nice', 'professional', 'attractive', 'good', 'easy', 'user-friendly', 'user friendly', 'design style', 'visual', 'look and tone', 'quality'],
-    missingQuestion: 'Do you have 2–3 visual examples or references showing the style you like?',
-    unclearQuestion: (q) => `You described it as "${q}" — could you share 2–3 examples or references showing what that means to you?`,
-  },
-  {
-    key: 'design_colour_type',
-    priority: 7,
-    topic: 'Design & Style',
-    keywords: ['colour', 'color', 'typography', 'font', 'tone of voice', 'tone', 'design references'],
-    missingQuestion: 'Do you have preferred colours, fonts, tone guidelines, or reference examples to follow?',
-    unclearQuestion: (q) => `You mentioned "${q}" — could you share specific colour, typography, or style references?`,
-  },
-  {
-    key: 'revisions',
-    priority: 7,
-    topic: 'Revisions',
-    keywords: ['number of revisions', 'revision', 'revisions'],
-    missingQuestion: 'How many rounds of revisions or feedback would you like included?',
-    unclearQuestion: (q) => `Regarding "${q}" — how many revision rounds should be included?`,
-  },
-];
 
 const MIN_QUESTIONS = 5;
 const MAX_QUESTIONS = 7;
 
-function findTemplateForItem(entry) {
-  const haystack = `${entry.item} ${entry.quote || ''}`.toLowerCase();
-  for (const tpl of QUESTION_TEMPLATES) {
-    if (tpl.keywords.some((kw) => haystack.includes(kw))) {
-      return tpl;
-    }
-  }
-  return null;
+function extractNumber(text) {
+  if (typeof text !== 'string') return null;
+  const match = text.match(/\b\d[\d,]*\b/);
+  return match ? match[0] : null;
 }
 
 /**
- * Generates 5–7 prioritised client clarification questions from Missing and Unclear items.
- * Never assumes answers or duplicates topics.
+ * Checks whether a specific topic is already cleanly Confirmed so we never re-ask it.
+ */
+function isTopicConfirmed(items, regex) {
+  return items.some(
+    (entry) =>
+      entry.status === 'Confirmed' &&
+      regex.test(`${entry.item} ${entry.quote || ''}`),
+  );
+}
+
+/**
+ * Generates 5–7 specific, prioritised client clarification questions.
  */
 export function generateClientQuestions(projectType, items = []) {
-  const unresolved = (Array.isArray(items) ? items : []).filter(
-    (entry) => entry.status === 'Missing' || entry.status === 'Unclear',
-  );
+  const safeItems = Array.isArray(items) ? items : [];
+  const type = (projectType || 'unknown').toLowerCase();
+  const isExploratory = type === 'unknown';
 
   const candidates = [];
-  const usedKeys = new Set();
+  const usedTopics = new Set();
 
-  for (const entry of unresolved) {
-    const tpl = findTemplateForItem(entry);
-    if (tpl) {
-      if (usedKeys.has(tpl.key)) continue;
-      usedKeys.add(tpl.key);
+  const addQuestion = (key, priority, topic, text, sourceStatus = 'Missing') => {
+    if (usedTopics.has(key)) return;
+    usedTopics.add(key);
+    candidates.push({ key, priority, topic, text, sourceStatus });
+  };
 
-      // Prefer quoting the exact Unclear wording when available
-      const text =
-        entry.status === 'Unclear' && entry.quote
-          ? tpl.unclearQuestion(entry.quote)
-          : tpl.missingQuestion;
+  // --- PRIORITY 0: Resolve genuine contradictions first ---
+  for (const entry of safeItems) {
+    if (entry.status !== 'Contradictory') continue;
+    const hay = `${entry.item} ${entry.quote || ''} ${entry.conflictingQuote || ''}`.toLowerCase();
 
-      candidates.push({
-        priority: tpl.priority,
-        topic: tpl.topic,
-        text,
-        sourceItem: entry.item,
-        sourceStatus: entry.status,
-      });
+    if (/colou?r|black\s+and\s+white|monochrome/.test(hay)) {
+      addQuestion(
+        'conflict_colours',
+        0,
+        'Contradiction — Colours',
+        `You mentioned "${entry.quote}" and also "${entry.conflictingQuote}" — which colour treatment should be used for the main logo?`,
+        'Contradictory',
+      );
+    } else if (/deadline|timeline|days?|weeks?|months?/.test(hay)) {
+      addQuestion(
+        'conflict_timeline',
+        0,
+        'Contradiction — Timeline',
+        `You gave two competing timelines ("${entry.quote}" vs. "${entry.conflictingQuote}") — which deadline takes priority?`,
+        'Contradictory',
+      );
+    } else if (/budget/.test(hay)) {
+      addQuestion(
+        'conflict_budget',
+        0,
+        'Contradiction — Budget',
+        `You mentioned conflicting budget figures ("${entry.quote}" vs. "${entry.conflictingQuote}") — which budget range should we plan around?`,
+        'Contradictory',
+      );
+    } else {
+      addQuestion(
+        `conflict_${entry.item.toLowerCase()}`,
+        0,
+        'Contradiction',
+        `Two statements about ${entry.item} conflict ("${entry.quote}" vs. "${entry.conflictingQuote}") — which one should take priority?`,
+        'Contradictory',
+      );
     }
   }
 
-  // Sort strictly by impact priority (Scope -> Features -> Deadline -> Content -> Tech -> Done -> Design)
+  // --- EXPLORATORY / UNKNOWN PROJECT TYPE: discovery questions only ---
+  if (isExploratory) {
+    addQuestion(
+      'disc_goal',
+      1,
+      'Business Goal',
+      'What is the single most important outcome you want this project to achieve for your business in the next 3–6 months?',
+      'Not decided',
+    );
+    addQuestion(
+      'disc_customers',
+      1,
+      'Target Customers',
+      'Who are your main customers, and how do they currently discover or buy from you?',
+      'Missing',
+    );
+    addQuestion(
+      'disc_interactions',
+      2,
+      'Customer Interactions',
+      'What should customers be able to do online (for example, browse products, message you on WhatsApp, book appointments, or buy directly)?',
+      'Missing',
+    );
+    addQuestion(
+      'disc_direction',
+      2,
+      'Website vs. App',
+      'Have you noticed whether your customers prefer opening a link in a browser (website) or installing an app on their phone?',
+      'Not decided',
+    );
+    if (safeItems.some((e) => /attractive|easy|modern|clean|nice/i.test(`${e.item} ${e.quote || ''}`))) {
+      addQuestion(
+        'disc_examples',
+        3,
+        'Examples & Inspiration',
+        'Could you share 2–3 websites or apps whose look and ease of use you like?',
+        'Unclear',
+      );
+    }
+    addQuestion(
+      'disc_budget_range',
+      4,
+      'Budget Comfort',
+      'Even without a fixed budget yet, do you have a rough range or starting budget you would feel comfortable exploring?',
+      'Not decided',
+    );
+    addQuestion(
+      'disc_timing',
+      5,
+      'Ideal Timing',
+      'Even without a fixed deadline, is there an upcoming season, launch, or event you are aiming for?',
+      'Not decided',
+    );
+
+    return candidates.slice(0, MAX_QUESTIONS).map((q, idx) => ({
+      id: `q-${idx + 1}`,
+      text: q.text,
+      topic: q.topic,
+      priority: q.priority,
+      source: 'generated',
+      sourceStatus: q.sourceStatus,
+      userEdited: false,
+    }));
+  }
+
+  // --- CONTEXT-AWARE QUESTIONS FOR KNOWN PROJECT TYPES ---
+  const confirmedPlatforms = isTopicConfirmed(safeItems, /\b(?:android|ios|wordpress|shopify|webflow|react native|flutter)\b/i);
+  const hasExistingPhotos = safeItems.some(
+    (e) => e.valueState === 'existing_asset' && /photo|photograph|image|raw\s*footage|footage/i.test(e.item),
+  );
+  const needsDescriptions = safeItems.find(
+    (e) =>
+      (e.valueState === 'needs_creation' || e.status !== 'Missing') &&
+      /description|copy/i.test(e.item),
+  );
+  const domainNotPurchased = safeItems.some(
+    (e) => e.valueState === 'not_available' && /domain/i.test(e.item),
+  );
+  const wantsHosting = safeItems.some(
+    (e) => e.status !== 'Missing' && /hosting/i.test(e.item),
+  );
+  const hasPaymentMethods = isTopicConfirmed(safeItems, /\b(?:upi|cash on delivery|cod|payment)\b/i);
+  const gatewayMissing = safeItems.some(
+    (e) => e.status === 'Missing' && /payment\s*(?:gateway|provider)/i.test(e.item),
+  );
+  const hasConfirmedFeatures = safeItems.some(
+    (e) =>
+      e.status === 'Confirmed' &&
+      (e.kind === 'feature' || /contact form|shopping cart|login|admin/i.test(e.item)),
+  );
+  const hasDeadlineConfirmed = isTopicConfirmed(safeItems, /deadline|timeline|delivery date/i);
+  const hasDeadlineConflict = safeItems.some(
+    (e) => e.status === 'Contradictory' && /deadline|timeline/i.test(e.item),
+  );
+
+  // Domain not purchased + hosting wanted
+  if (domainNotPurchased && wantsHosting) {
+    addQuestion(
+      'domain_help',
+      2,
+      'Domain & Hosting',
+      'Since you have not purchased a domain yet, have you already chosen a domain name, or would you like assistance with domain registration and hosting setup?',
+      'Missing',
+    );
+  }
+
+  // Product descriptions needing creation (with count if mentioned!)
+  if (needsDescriptions) {
+    const count =
+      extractNumber(needsDescriptions.details) ||
+      extractNumber(needsDescriptions.quote) ||
+      safeItems.map((e) => extractNumber(e.quote)).find((n) => n && Number(n) >= 20);
+    if (count) {
+      addQuestion(
+        'product_descriptions',
+        2,
+        'Content Creation',
+        `Should product descriptions be written for all ~${count} items, and do you have a preferred format, length, or writing style?`,
+        'Confirmed',
+      );
+    } else {
+      addQuestion(
+        'product_descriptions',
+        2,
+        'Content Creation',
+        'How many items need descriptions/copy written, and do you have a preferred length or writing style?',
+        'Unclear',
+      );
+    }
+  }
+
+  // Payment capability confirmed, provider missing
+  if (hasPaymentMethods && gatewayMissing) {
+    addQuestion(
+      'payment_gateway',
+      2,
+      'Payment Provider',
+      'You confirmed the payment methods needed — which specific payment gateway or provider (for example, Razorpay, Stripe, or another option) should we integrate?',
+      'Missing',
+    );
+  }
+
+  // Conditional / undecided items from the request
+  for (const entry of safeItems) {
+    if (entry.status === 'Not decided' || entry.valueState === 'conditional') {
+      const name = entry.item.toLowerCase();
+      if (/subtitle|caption/.test(name)) {
+        addQuestion(
+          'cond_subtitles',
+          2,
+          'Subtitles',
+          `You mentioned subtitles are undecided ("${entry.quote}") — should we plan to include subtitles/captions, and if so, in which language?`,
+          entry.status,
+        );
+      } else if (/delivery\s*(?:partner|app)/.test(name)) {
+        addQuestion(
+          'cond_delivery_app',
+          2,
+          'Delivery Partner App',
+          `You noted the delivery partner app is not yet decided ("${entry.quote}") — do you need a separate delivery partner app now, or only customer and admin flows for launch?`,
+          entry.status,
+        );
+      } else if (/black\s*and\s*white|variation/.test(name)) {
+        addQuestion(
+          'cond_bw_variation',
+          3,
+          'Logo Variations',
+          `Should a black-and-white logo variation ("${entry.quote}") be included in the deliverables?`,
+          entry.status,
+        );
+      } else if (/budget/.test(name)) {
+        addQuestion(
+          'undecided_budget',
+          3,
+          'Budget',
+          `You noted the budget is not decided yet ("${entry.quote}") — is there a comfortable target range we should keep in mind when scoping options?`,
+          entry.status,
+        );
+      } else if (/deadline|timeline/.test(name)) {
+        addQuestion(
+          'undecided_deadline',
+          3,
+          'Deadline',
+          `You noted there is no fixed deadline yet ("${entry.quote}") — is there a rough launch window or target month you prefer?`,
+          entry.status,
+        );
+      } else {
+        addQuestion(
+          `cond_${name}`,
+          3,
+          entry.item,
+          `Regarding "${entry.item}" ("${entry.quote}") — should we include this in the initial scope or leave it out for now?`,
+          entry.status,
+        );
+      }
+    }
+  }
+
+  // Confirmed features -> ask only about ADDITIONAL features
+  if (hasConfirmedFeatures) {
+    addQuestion(
+      'additional_features',
+      2,
+      'Additional Features',
+      'Beyond the features you already listed, are there any other must-have features or integrations needed for launch?',
+      'Missing',
+    );
+  }
+
+  // Map remaining Missing / Unclear items without repeating Confirmed facts
+  for (const entry of safeItems) {
+    if (entry.status !== 'Missing' && entry.status !== 'Unclear') continue;
+    const name = (entry.item || '').toLowerCase();
+
+    if (/number of pages|page count/.test(name)) {
+      addQuestion(
+        'pages',
+        1,
+        'Scope — Pages',
+        'How many pages or sections should the website include, and what are they?',
+        entry.status,
+      );
+    } else if (/number of variations|concepts/.test(name)) {
+      addQuestion(
+        'concepts',
+        1,
+        'Scope — Concepts',
+        'How many initial logo concepts or variations would you like to review?',
+        entry.status,
+      );
+    } else if (/final video duration|duration/.test(name)) {
+      addQuestion(
+        'duration',
+        1,
+        'Video Duration',
+        'How many videos do you need, and what is the target length for each final video?',
+        entry.status,
+      );
+    } else if (/required features|core features/.test(name) && !hasConfirmedFeatures) {
+      addQuestion(
+        'core_features',
+        2,
+        'Features',
+        'Which specific features or functions are must-haves for this project?',
+        entry.status,
+      );
+    } else if (/deadline|timeline/.test(name) && !hasDeadlineConfirmed && !hasDeadlineConflict) {
+      const q =
+        entry.status === 'Unclear' && entry.quote
+          ? `You mentioned "${entry.quote}" — what exact delivery date or timeframe are you aiming for?`
+          : 'What is your target deadline or preferred delivery date?';
+      addQuestion('deadline', 3, 'Deadline', q, entry.status);
+    } else if (/who provides content|content/.test(name) && !hasExistingPhotos && !needsDescriptions) {
+      addQuestion(
+        'content_owner',
+        4,
+        'Content & Assets',
+        'Who will provide the text, images, and other content/assets needed for this project?',
+        entry.status,
+      );
+    } else if (/source footage|raw footage/.test(name) && !hasExistingPhotos) {
+      addQuestion(
+        'raw_footage',
+        4,
+        'Source Footage',
+        'Will you provide the raw footage, and roughly how much footage needs to be edited?',
+        entry.status,
+      );
+    } else if (/target platform/.test(name) && !confirmedPlatforms) {
+      addQuestion(
+        'platform_app',
+        5,
+        'Platforms',
+        'Should this app be built for iOS, Android, or both?',
+        entry.status,
+      );
+    } else if (/platform or technology/.test(name) && !confirmedPlatforms) {
+      addQuestion(
+        'platform_web',
+        5,
+        'Platform / Tech',
+        'Do you have a preferred platform, CMS, or technology stack, or should I recommend options?',
+        entry.status,
+      );
+    } else if (/hosting\/domain/.test(name) && !(domainNotPurchased && wantsHosting)) {
+      addQuestion(
+        'hosting_domain',
+        5,
+        'Hosting & Domain',
+        'Do you already have a domain and hosting set up, or should setup be included in this scope?',
+        entry.status,
+      );
+    } else if (/required file formats|output format/.test(name)) {
+      addQuestion(
+        'formats',
+        5,
+        'File Formats',
+        'Which exact final file formats, dimensions, or aspect ratios do you need delivered?',
+        entry.status,
+      );
+    } else if (/definition of done/.test(name)) {
+      addQuestion(
+        'done',
+        6,
+        'Definition of Done',
+        'What must be true for you to consider this project complete and ready for sign-off?',
+        entry.status,
+      );
+    } else if (/modern|clean|nice|professional|attractive|good|easy|user-friendly|design style|visual/.test(name)) {
+      const q =
+        entry.quote
+          ? `You described it as "${entry.quote}" — could you share 2–3 examples or references showing the style you prefer?`
+          : 'Do you have 2–3 visual examples or references showing the style you like?';
+      addQuestion('design_style', 7, 'Design & Style', q, entry.status);
+    } else if (/colour|color/.test(name) && !usedTopics.has('conflict_colours')) {
+      addQuestion(
+        'colours',
+        7,
+        'Colours',
+        'Do you have preferred colours (or colours to avoid) for the design?',
+        entry.status,
+      );
+    } else if (/number of revisions|revision/.test(name)) {
+      addQuestion(
+        'revisions',
+        7,
+        'Revisions',
+        'How many rounds of revisions or feedback would you like included?',
+        entry.status,
+      );
+    }
+  }
+
   candidates.sort((a, b) => a.priority - b.priority);
 
-  // If fewer than 5 questions matched, add non-duplicate core fallback questions
-  const fallbackPool = [
-    {
-      key: 'scope_general',
-      priority: 1,
-      topic: 'Scope',
-      text: 'Could you list the exact deliverables and boundaries you want included in this project?',
-    },
-    {
-      key: 'features_core',
-      priority: 2,
-      topic: 'Features',
-      text: 'Which specific features or functions are must-haves for this project?',
-    },
-    {
-      key: 'deadline',
-      priority: 3,
-      topic: 'Deadline',
-      text: 'What is your target deadline or preferred delivery date?',
-    },
-    {
-      key: 'content_general',
-      priority: 4,
-      topic: 'Content',
-      text: 'Who will provide the text, images, and other content/assets needed for this project?',
-    },
-    {
-      key: 'done_criteria',
-      priority: 6,
-      topic: 'Definition of Done',
-      text: 'What must be true for you to consider this project complete and ready for sign-off?',
-    },
-  ];
-
-  for (const fb of fallbackPool) {
-    if (candidates.length >= MIN_QUESTIONS) break;
-    if (usedKeys.has(fb.key)) continue;
-    usedKeys.add(fb.key);
-    candidates.push({
-      priority: fb.priority,
-      topic: fb.topic,
-      text: fb.text,
-      sourceItem: null,
-      sourceStatus: 'Missing',
-    });
+  // Pad only up to MIN_QUESTIONS if enough non-confirmed topics exist
+  if (candidates.length < MIN_QUESTIONS) {
+    const fallbacks = [
+      {
+        key: 'fb_scope',
+        priority: 1,
+        topic: 'Scope',
+        text: 'Are there any other deliverables or requirements we should include in scope?',
+      },
+      {
+        key: 'fb_deadline',
+        priority: 3,
+        topic: 'Deadline',
+        text: 'What is your target deadline or preferred delivery date?',
+        skip: hasDeadlineConfirmed || hasDeadlineConflict,
+      },
+      {
+        key: 'fb_content',
+        priority: 4,
+        topic: 'Content',
+        text: 'Are there any existing brand assets or content files you already have ready to share?',
+        skip: hasExistingPhotos,
+      },
+      {
+        key: 'fb_done',
+        priority: 6,
+        topic: 'Definition of Done',
+        text: 'What will count as finished and approved for sign-off?',
+      },
+      {
+        key: 'fb_refs',
+        priority: 7,
+        topic: 'References',
+        text: 'Do you have 2–3 reference examples showing the quality or style you expect?',
+      },
+    ];
+    for (const fb of fallbacks) {
+      if (candidates.length >= MIN_QUESTIONS) break;
+      if (fb.skip) continue;
+      addQuestion(fb.key, fb.priority, fb.topic, fb.text, 'Missing');
+    }
   }
 
   return candidates.slice(0, MAX_QUESTIONS).map((q, idx) => ({
