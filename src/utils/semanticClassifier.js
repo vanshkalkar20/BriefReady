@@ -30,14 +30,89 @@ const UNDECIDED_PATTERNS = [
 const CONDITIONAL_PATTERNS = [
   /\bif\s+possible\b/i,
   /\bif\s+needed\b/i,
-  /\bif\s+necessary\b/i,
   /\bmight\s+need\b/i,
   /\bmay\s+need\b/i,
   /\bmaybe\b/i,
-  /\boptionally\b/i,
+  /\boptional(?:ly)?\b/i,
   /\bdepending\s+on\b/i,
   /\bnice\s+to\s+have\b/i,
+  /\blater\s+(?:update|phase|version)\b/i,
+  /\bphase\s*2\b/i,
 ];
+
+const OPTIONAL_PATTERNS = [
+  /\boptional(?:ly)?\b/i,
+  /\bnice\s+to\s+have\b/i,
+  /\blater\s+(?:update|phase|version)\b/i,
+  /\bif\s+possible\b/i,
+  /\bphase\s*2\b/i,
+  /\bmaybe\s+(?:include|add|also)\b/i,
+];
+
+/**
+ * Identifies a budget statement that specifies a preferred/base amount AND a
+ * maximum acceptable amount with a condition (e.g. "₹75,000 preferred, up to ₹90,000 if necessary").
+ * These are CONFIRMED budgets — NOT Unclear or Missing!
+ */
+function isConfirmedBudgetRange(entry) {
+  const hay = `${entry.item || ''} ${entry.category || ''}`.toLowerCase();
+  if (!/\bbudget\b|\bcost\b|\bspend\b/.test(hay)) return false;
+  const text = `${entry.quote || ''} ${entry.conflictingQuote || ''} ${entry.details || ''}`;
+  const hasAmount = /(?:₹|rs\.?|inr|\$|usd|€|£)\s*\d[\d,]*/i.test(text);
+  const hasRangeOrCap = /\b(?:preferred|base|target|up\s+to|maximum|max|flexible)\b/i.test(text);
+  return hasAmount && hasRangeOrCap;
+}
+
+/**
+ * Classifies a timeline sentence into a distinct project milestone type so
+ * separate milestones (draft vs final, testing vs launch, working version vs launch)
+ * are NEVER falsely treated as conflicting deadlines.
+ */
+function classifyMilestoneKind(text) {
+  if (!text || typeof text !== 'string') return 'generic_deadline';
+  const lower = text.toLowerCase();
+  if (/\b(?:first|initial)\s+(?:edited\s+)?draft\b|\brough\s+cut\b|\binitial\s+concept\b/.test(lower)) {
+    return 'first_draft';
+  }
+  if (/\b(?:first|initial)\s+working\s+version\b|\bmvp\b|\bprototype\b|\bbeta\b|\binitial\s+build\b/.test(lower)) {
+    return 'first_working_version';
+  }
+  if (/\b(?:initial|application|app|beta|qa|uat|pilot)\s+testing\b|\btesting\s+phase\b|\bready\s+for\s+testing\b/.test(lower)) {
+    return 'testing';
+  }
+  if (/\b(?:final\s+(?:video\s+)?delivery|final\s+version|final\s+handover|final\s+files?)\b/.test(lower)) {
+    return 'final_delivery';
+  }
+  if (/\b(?:complete\s+(?:website\s+|app\s+)?launch|full\s+launch|public\s+launch|go[- ]live)\b/.test(lower)) {
+    return 'complete_launch';
+  }
+  if (/\bpreferred\s+(?:deadline|date|delivery)\b/.test(lower)) {
+    return 'preferred_deadline';
+  }
+  if (/\b(?:can\s+)?accept\s+(?:delivery\s+)?by\b|\bacceptable\s+(?:deadline|date|delivery)\b/.test(lower)) {
+    return 'acceptable_deadline';
+  }
+  return 'generic_deadline';
+}
+
+function extractDaysValue(text) {
+  if (!text) return null;
+  const match = text.match(/(\d+)\s*(days?|weeks?|months?)/i);
+  if (!match) return null;
+  const num = Number(match[1]);
+  const unit = match[2].toLowerCase();
+  if (unit.startsWith('month')) return num * 30;
+  if (unit.startsWith('week')) return num * 7;
+  return num;
+}
+
+const MILESTONE_STAGE_ORDER = {
+  first_draft: 1,
+  first_working_version: 2,
+  testing: 3,
+  final_delivery: 4,
+  complete_launch: 5,
+};
 
 const NEGATIVE_NOT_AVAILABLE_PATTERNS = [
   /\bnot\s+purchased\b/i,
@@ -321,12 +396,33 @@ export function applySemanticClassification(items, sourceText = '') {
       }
     }
 
-    // Ensure conditional phrases like "if possible" or "might need" never become Confirmed
-    if (entry.status === 'Confirmed' && matchesAnyPattern(quote, CONDITIONAL_PATTERNS)) {
+    // Budgets stating preferred + conditional max ("up to ₹90,000 if necessary") are CONFIRMED!
+    if (isConfirmedBudgetRange(entry) && entry.status !== 'Not decided' && entry.status !== 'Contradictory') {
+      entry.status = 'Confirmed';
+      entry.valueState = 'explicit';
+      entry.kind = 'constraint';
+      entry.relationship = entry.relationship && entry.relationship !== 'none' ? entry.relationship : 'base_vs_max';
+    }
+
+    // Ensure conditional/optional feature phrases ("if possible", "optional", "might need")
+    // never become Confirmed initial-scope items — EXCEPT confirmed conditional-cap budgets!
+    const isBudgetCap = isConfirmedBudgetRange(entry);
+    if (
+      !isBudgetCap &&
+      entry.status === 'Confirmed' &&
+      (matchesAnyPattern(quote, CONDITIONAL_PATTERNS) ||
+        matchesAnyPattern(entry.item, OPTIONAL_PATTERNS))
+    ) {
       entry.status = 'Unclear';
       entry.valueState = 'conditional';
-      entry.relationship = entry.relationship || 'conditional';
-      entry.reason = `${entry.reason} (Conditional wording — needs confirmation.)`;
+      entry.relationship = entry.relationship && entry.relationship !== 'none' ? entry.relationship : 'conditional';
+      entry.reason = `${entry.reason} (Optional or conditional wording — needs confirmation.)`;
+    }
+
+    // Also preserve explicit conditional valueState if item name clearly marks it optional
+    if (!isBudgetCap && entry.status !== 'Missing' && matchesAnyPattern(entry.item, OPTIONAL_PATTERNS)) {
+      entry.valueState = 'conditional';
+      if (entry.status === 'Confirmed') entry.status = 'Unclear';
     }
 
     // Normalize metadata defaults
@@ -337,14 +433,49 @@ export function applySemanticClassification(items, sourceText = '') {
     entry.relationship =
       entry.relationship || (entry.status === 'Contradictory' ? 'contradiction' : 'none');
 
-    // Never allow a "Project type" item to be labelled as a deliverable
+    // Guard: "Project type" alone is context, never a deliverable
     if (entry.item.toLowerCase().includes('project type')) {
       entry.kind = 'context';
     }
 
-    // Never allow revision rounds to be labelled as deliverables (they are constraints)
+    // Guard: revision rounds are constraints, never deliverables
     if (entry.item.toLowerCase().includes('revision')) {
       entry.kind = 'constraint';
+    }
+
+    // Guard: raw/source footage is an asset, never a desired output duration
+    if (/\b(?:raw|source)\s+footage\b/i.test(entry.item)) {
+      entry.kind = 'asset';
+    }
+
+    // Guard: source code handover / output formats are explicit deliverable/handover items
+    if (/\bsource\s+code\s+handover\b|\beditable\s+project\s+files\b/i.test(entry.item)) {
+      entry.kind = 'deliverable';
+    }
+
+    // Guard: existing written SCRIPT (e.g. voiceover script) stays an existing asset,
+    // while voiceover RECORDING without confirmed ownership MUST remain Unclear/unresolved
+    // so it is never listed as a confirmed completed deliverable!
+    if (/\bvoiceover\s+script\b|\bscript\b/i.test(entry.item) && entry.valueState === 'existing_asset') {
+      entry.kind = 'asset';
+    } else if (
+      /\bvoiceover(?:\s+recording)?\b/i.test(entry.item) &&
+      !/\bscript\b/i.test(entry.item) &&
+      entry.status === 'Confirmed' &&
+      !/record(?:ed)?\s+by\s+(?:us|me|client|artist)|will\s+provide\s+(?:the\s+)?voiceover\s+recording|already\s+recorded/i.test(
+        entry.quote || '',
+      )
+    ) {
+      entry.status = 'Unclear';
+      entry.kind = 'deliverable';
+      entry.valueState = 'undecided';
+      entry.reason =
+        'Voiceover recording is requested, but recording ownership (client vs. voice talent) is not yet decided.';
+    }
+
+    // Guard: authentication/login is a feature, never a capacity specification
+    if (/\b(?:auth|authentication|login|sign[- ]?in)\b/i.test(entry.item)) {
+      entry.kind = 'feature';
     }
 
     return entry;
@@ -426,51 +557,60 @@ function addDeterministicStateChecks(items, sourceText) {
     }
   }
 
-  // 3. Explicit colour contradiction (e.g., "blue and white" vs "completely black and white" for main logo)
+  // 3. Explicit colour contradiction (generalised across logo, website, app, and brand)
   const hasColourContradiction = result.some(
-    (entry) =>
-      entry.status === 'Contradictory' &&
-      /colou?r/i.test(entry.item),
+    (entry) => entry.status === 'Contradictory' && /colou?r|theme|palette/i.test(entry.item),
   );
   if (!hasColourContradiction) {
-    const colouredSentence = sentences.find((s) =>
-      /\b(?:blue|red|green|yellow|orange|purple|pink|gold|teal|navy)\b/i.test(s) &&
-      /colou?r|logo|scheme|palette/i.test(s),
-    );
-    const monoSentence = sentences.find(
+    const colouredSentence = sentences.find(
       (s) =>
-        /\b(?:completely\s+)?black\s+and\s+white\b|\bmonochrome\b/i.test(s) &&
-        /main\s+logo|logo\s+must\s+be|also\s+want/i.test(s),
+        /\b(?:blue|red|green|yellow|orange|purple|pink|gold|teal|navy|dark|bright|vibrant)\b/i.test(s) &&
+        /colou?r|logo|website|theme|scheme|palette/i.test(s) &&
+        !/\b(?:error\s+message|warning\s+message|success\s+message)\b/i.test(s),
+    );
+    const monoOrOpposingSentence = sentences.find(
+      (s) =>
+        s !== colouredSentence &&
+        (
+          (/\b(?:completely\s+)?black\s+and\s+white\b|\bmonochrome\b/i.test(s) &&
+            /main\s+logo|logo\s+must\s+be|also\s+want|website|overall|design/i.test(s)) ||
+          (/\b(?:dark\s+(?:and\s+minimal|theme|mode)|black\s+and\s+white)\b/i.test(s) &&
+            /\b(?:bright|vibrant|colou?rful)\b/i.test(colouredSentence || '')) ||
+          (/\b(?:bright|vibrant|colou?rful)\b/i.test(s) &&
+            /\b(?:dark|minimal|black\s+and\s+white)\b/i.test(colouredSentence || '') &&
+            /colou?r|theme|scheme|palette|website|logo|design/i.test(s)) ||
+          (/\b(?:red|blue|green|yellow|orange|purple|pink|black|white|gold|teal|navy)\b/i.test(s) &&
+            /\b(?:however|instead|but\s+also|conflict)\b/i.test(s) &&
+            /colou?r|theme|scheme|palette|website|logo/i.test(s))
+        ),
     );
 
-    if (colouredSentence && monoSentence && colouredSentence !== monoSentence) {
+    if (colouredSentence && monoOrOpposingSentence) {
       const existingColourIdx = result.findIndex(
-        (entry) => /colou?r/i.test(entry.item) && entry.status !== 'Missing',
+        (entry) => /colou?r|theme/i.test(entry.item) && entry.status !== 'Missing',
       );
+      const isLogoContext = /\blogo\b/i.test(`${colouredSentence} ${monoOrOpposingSentence}`);
+      const payload = {
+        item: isLogoContext ? 'Colour requirements' : 'Website / design colour scheme',
+        category: 'Design',
+        status: 'Contradictory',
+        quote: colouredSentence,
+        conflictingQuote: monoOrOpposingSentence,
+        relationship: 'contradiction',
+        kind: 'preference',
+        valueState: 'contradictory',
+        details: 'Conflicting colour instructions — needs resolution',
+        reason:
+          'Two colour or theme statements conflict and need clarification on which scheme takes priority.',
+      };
       if (existingColourIdx !== -1) {
         result[existingColourIdx] = {
           ...result[existingColourIdx],
-          status: 'Contradictory',
-          valueState: 'contradictory',
-          quote: colouredSentence,
-          conflictingQuote: monoSentence,
-          relationship: 'contradiction',
-          reason:
-            'Two colour statements conflict: one requests a colour scheme while the other requires the main logo to be black and white.',
+          ...payload,
         };
       } else {
         result.push({
-          item: 'Colour requirements',
-          category: 'Design',
-          status: 'Contradictory',
-          quote: colouredSentence,
-          conflictingQuote: monoSentence,
-          relationship: 'contradiction',
-          kind: 'preference',
-          valueState: 'contradictory',
-          details: 'Conflicting colour instructions — needs resolution',
-          reason:
-            'Two colour statements conflict: one requests a colour scheme while the other requires the main logo to be black and white.',
+          ...payload,
           origin: 'semantic-check',
           quoteVerified: true,
         });
@@ -478,56 +618,183 @@ function addDeterministicStateChecks(items, sourceText) {
     }
   }
 
-  // 4. Competing deadlines (e.g., "within 20 days" + "ideally within 10 days")
-  // Scope strictly to completion/delivery/launch statements and exclude support/warranty periods
-  // so "Deliver in 14 days. Include 30 days of support." is NOT falsely flagged contradictory!
+  // 4. Milestone-aware deadline analysis:
+  // - Distinct milestones (first draft vs final delivery, testing vs launch,
+  //   first working version vs complete launch) are NEVER flagged as Contradictory!
+  // - Each distinct milestone is preserved separately as Confirmed.
+  // - If an earlier-stage milestone has a LATER date than a later-stage milestone
+  //   (e.g., working version in 30 days vs complete launch in 20 days), BOTH stay Confirmed
+  //   and a non-destructive sequencing warning/question is recorded.
+  // - Only two deadlines describing the SAME milestone kind (e.g., both generic_deadline
+  //   like "within 20 days" and "ideally within 10 days") are marked Contradictory.
   const hasTimelinePair = result.some(
     (entry) =>
       (entry.status === 'Contradictory' || entry.relationship === 'preferred_vs_acceptable') &&
       /deadline|timeline|delivery/i.test(entry.item),
   );
   if (!hasTimelinePair) {
-    const dayMatches = sentences.filter(
+    const timelineSentences = sentences.filter(
       (s) =>
         /\b\d+\s+(?:days?|weeks?|months?)\b/i.test(s) &&
-        /\b(?:complete|completed|deliver|delivery|finish|finished|launch|launched|deadline|ready|due|within)\b/i.test(s) &&
-        !/\b(?:warranty|support|maintenance|guarantee|trial|refund)\b/i.test(s),
+        /\b(?:complete|completed|deliver|delivery|finish|finished|launch|launched|deadline|ready|due|within|draft|testing|version|prototype|beta)\b/i.test(s) &&
+        !/\b(?:warranty|support|maintenance|guarantee|trial|refund|footage|duration|seconds?|minutes?)\b/i.test(s),
     );
-    if (dayMatches.length >= 2) {
-      const existing = result.findIndex(
-        (entry) => /deadline|timeline/i.test(entry.item) && entry.status !== 'Missing',
-      );
-      const payload = {
-        item: 'Timeline / competing deadlines',
-        category: 'Timeline',
-        status: 'Contradictory',
-        quote: dayMatches[0],
-        conflictingQuote: dayMatches[1],
-        relationship: 'contradiction',
-        kind: 'constraint',
-        valueState: 'contradictory',
-        details: `${dayMatches[0]} | ${dayMatches[1]}`,
-        reason:
-          'Multiple competing completion timeframes were stated; clarify which deadline takes priority.',
-        origin: 'semantic-check',
-        quoteVerified: true,
+
+    if (timelineSentences.length === 1) {
+      const m = {
+        sentence: timelineSentences[0],
+        milestone: classifyMilestoneKind(timelineSentences[0]),
+        days: extractDaysValue(timelineSentences[0]),
       };
-      if (existing !== -1) {
-        result[existing] = {
-          ...result[existing],
-          ...payload,
-          item: result[existing].item,
+      const alreadyHasTimeline = result.some(
+        (entry) =>
+          entry.status !== 'Missing' &&
+          ((entry.category || '').toLowerCase() === 'timeline' ||
+            /deadline|timeline|milestone|first\s+(?:draft|version|working\s+version)/i.test(entry.item || '')),
+      );
+      if (!alreadyHasTimeline && m.milestone !== 'generic_deadline') {
+        const singleLabels = {
+          first_draft: 'First draft milestone',
+          first_working_version: 'First working version milestone',
+          testing: 'Initial testing milestone',
+          final_delivery: 'Final delivery milestone',
+          complete_launch: 'Complete launch milestone',
+          preferred_deadline: 'Preferred deadline',
+          acceptable_deadline: 'Acceptable deadline',
         };
+        result.push({
+          item: singleLabels[m.milestone] || 'Project milestone',
+          category: 'Timeline',
+          status: 'Confirmed',
+          quote: m.sentence,
+          conflictingQuote: null,
+          relationship: 'none',
+          kind: 'constraint',
+          valueState: 'explicit',
+          milestoneKind: m.milestone,
+          details: m.days != null ? `Target: ${m.sentence}` : null,
+          reason: 'Explicit project milestone deadline confirmed in the request.',
+          origin: 'semantic-check',
+          quoteVerified: true,
+        });
+      }
+    }
+
+    if (timelineSentences.length >= 2) {
+      const classified = timelineSentences.map((sentence) => ({
+        sentence,
+        milestone: classifyMilestoneKind(sentence),
+        days: extractDaysValue(sentence),
+      }));
+
+      // Group by milestone kind
+      const distinctKinds = new Set(classified.map((c) => c.milestone));
+      const allSameEvent = distinctKinds.size === 1;
+
+      if (allSameEvent) {
+        // Genuine competing deadlines for the SAME event!
+        const existing = result.findIndex(
+          (entry) => /deadline|timeline/i.test(entry.item) && entry.status !== 'Missing',
+        );
+        const payload = {
+          item: 'Timeline / competing deadlines',
+          category: 'Timeline',
+          status: 'Contradictory',
+          quote: classified[0].sentence,
+          conflictingQuote: classified[1].sentence,
+          relationship: 'contradiction',
+          kind: 'constraint',
+          valueState: 'contradictory',
+          details: `${classified[0].sentence} | ${classified[1].sentence}`,
+          reason:
+            'Multiple competing completion timeframes were stated for the same milestone; clarify which deadline takes priority.',
+          origin: 'semantic-check',
+          quoteVerified: true,
+        };
+        if (existing !== -1) {
+          result[existing] = {
+            ...result[existing],
+            ...payload,
+            item: result[existing].item,
+          };
+        } else {
+          result.push(payload);
+        }
       } else {
-        result.push(payload);
+        // Distinct milestones — preserve EACH separately as Confirmed (NOT contradictory!)
+        const milestoneLabels = {
+          first_draft: 'First draft milestone',
+          first_working_version: 'First working version milestone',
+          testing: 'Initial testing milestone',
+          final_delivery: 'Final delivery milestone',
+          complete_launch: 'Complete launch milestone',
+          preferred_deadline: 'Preferred deadline',
+          acceptable_deadline: 'Acceptable deadline',
+          generic_deadline: 'Delivery deadline',
+        };
+
+        for (const m of classified) {
+          const alreadyHasQuote = result.some(
+            (entry) =>
+              entry.status !== 'Missing' &&
+              entry.quote &&
+              entry.quote.toLowerCase().includes(m.sentence.toLowerCase().slice(0, 20)),
+          );
+          if (alreadyHasQuote) continue;
+          result.push({
+            item: milestoneLabels[m.milestone] || 'Project milestone',
+            category: 'Timeline',
+            status: 'Confirmed',
+            quote: m.sentence,
+            conflictingQuote: null,
+            relationship: 'none',
+            kind: 'constraint',
+            valueState: 'explicit',
+            milestoneKind: m.milestone,
+            details: m.days != null ? `Target: ${m.sentence}` : null,
+            reason: 'Distinct project milestone preserved separately from other timeline dates.',
+            origin: 'semantic-check',
+            quoteVerified: true,
+          });
+        }
+
+        // Check for chronological inversion (e.g., first working version in 30 days vs complete launch in 20 days)
+        const ordered = classified
+          .filter((c) => MILESTONE_STAGE_ORDER[c.milestone] && c.days != null)
+          .sort((a, b) => MILESTONE_STAGE_ORDER[a.milestone] - MILESTONE_STAGE_ORDER[b.milestone]);
+
+        if (ordered.length >= 2) {
+          const earlier = ordered[0];
+          const later = ordered[ordered.length - 1];
+          if (earlier.days > later.days) {
+            const alreadyFlagged = result.some((e) => e.item === 'Milestone sequence clarification');
+            if (!alreadyFlagged) {
+              result.push({
+                item: 'Milestone sequence clarification',
+                category: 'Timeline',
+                status: 'Unclear',
+                quote: earlier.sentence,
+                conflictingQuote: later.sentence,
+                relationship: 'none',
+                kind: 'decision',
+                valueState: 'unclear',
+                details: 'Earlier-stage milestone date is later than final/launch milestone date',
+                reason:
+                  'Both milestones are preserved separately as Confirmed, but the sequence appears reversed — clarify which date applies first.',
+                origin: 'semantic-check',
+                quoteVerified: true,
+              });
+            }
+          }
+        }
       }
     }
   }
 
   // 5. Compatible preferred vs. acceptable dates (preserve both, do NOT force contradiction)
   if (!result.some((e) => e.relationship === 'preferred_vs_acceptable')) {
-    const prefMatch = sourceText.match(/preferred\s+(?:deadline|date)[^.!?\n]*/i);
-    const acceptMatch = sourceText.match(/(?:can\s+)?accept\s+(?:delivery\s+)?by\s+[^.!?\n]*/i);
+    const prefMatch = sourceText.match(/preferred\s+(?:delivery\s+)?(?:deadline|date)[^.,;!?\n]*/i);
+    const acceptMatch = sourceText.match(/(?:can\s+)?accept\s+(?:delivery\s+)?by\s+[^.,;!?\n]*/i);
     if (prefMatch && acceptMatch) {
       const prefClause = prefMatch[0].trim();
       const acceptClause = acceptMatch[0].trim();

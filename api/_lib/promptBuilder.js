@@ -15,10 +15,10 @@ ALLOWED STATUSES (do NOT confuse them):
 4. "Not decided": the client EXPLICITLY says they haven't decided yet (e.g. "haven't decided on a budget", "no fixed deadline", "subtitles not yet decided", "maybe a website or an app, not sure"). Must include the exact "quote".
 5. "Contradictory": two statements genuinely conflict (e.g. "blue and white colour scheme" AND "main logo must be completely black and white"; or "within 20 days" AND "ideally within 10 days"). Include the first exact quote in "quote" and the second exact quote in "conflictingQuote", with relationship: "contradiction".
 
-COMPATIBLE RANGES & PAIRS (do NOT falsely drop either side):
+COMPATIBLE RANGES & PAIRS (do NOT falsely drop either side or mark Contradictory):
 - Preferred vs. acceptable deadline (e.g. "preferred 5 Feb, acceptable by 15 Feb"): keep BOTH verbatim (one in "quote", one in "conflictingQuote", relationship: "preferred_vs_acceptable").
-- Base vs. flexible/max budget (e.g. "budget ₹40,000, up to ₹60,000 if necessary"): keep BOTH values in "details" and/or "conflictingQuote", relationship: "base_vs_max".
-- First draft vs. final delivery timeline: extract as separate items or preserve both in "details", relationship: "draft_vs_final".
+- Preferred vs. maximum budget (e.g. "₹75,000 preferred, up to ₹90,000 if necessary"): keep BOTH values as status "Confirmed", relationship: "base_vs_max", preserving the condition in "details".
+- Distinct milestones (first draft vs. final delivery, first working version vs. complete launch, testing vs. public launch): extract EACH as a SEPARATE Confirmed item with its own quote! Do NOT treat separate milestones as Contradictory.
 
 SEMANTIC CLASSIFICATION RULES:
 - Set "kind" accurately:
@@ -37,7 +37,8 @@ SEMANTIC CLASSIFICATION RULES:
 - Existing assets vs. content creation: ALWAYS split into separate items! For example, "I already have product photographs, but product descriptions need to be written" => two separate items ("Product photographs" with valueState "existing_asset" AND "Product descriptions" with valueState "needs_creation").
 - Capability vs. implementation: "Payments should support UPI and cash on delivery" confirms payment capability/methods ("Confirmed"), while "Payment gateway / provider" remains "Missing" unless named.
 - Negative statements: preserve explicit statements like "Domain not purchased" (Confirmed, valueState: "not_available") instead of dropping them.
-- Extract EVERY concrete fact mentioned (brand name, business type, objective, budget, ranges, deadlines, pages, capacity, user roles, admin/customer features, concepts, revisions, file formats, platforms, hosting, domain, colours, music, subtitles, raw footage, existing assets, content creation). Do NOT drop numbers or ranges.
+- Extract EVERY concrete fact mentioned (brand name, business type, objective, budget, ranges, deadlines, milestones, explicitly listed pages/sections, capacity, user roles, customer/admin/dashboard/delivery features, browsing/catalog/accounts/order tracking/order history, notifications, transitions, subtitles, logo placement, concepts, revisions, file formats, platforms, hosting, domain, colours, music, raw footage, existing assets, content creation). Do NOT drop numbers, ranges, or individual requested features.
+- Voiceover / script distinction: ALWAYS split an existing written script ("voiceover script" => Confirmed, kind: "asset", valueState: "existing_asset") from voiceover recording ("voiceover recording" => Unclear/Not decided, kind: "deliverable", valueState: "undecided" whenever recording ownership is not explicitly confirmed!).
 
 QUOTE & SCHEMA RULES:
 - Every Confirmed, Unclear, Not decided, and Contradictory item MUST include an EXACT supporting "quote" copied verbatim from the client request (without added line numbers like "1. ").

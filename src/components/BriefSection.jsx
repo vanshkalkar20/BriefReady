@@ -6,6 +6,7 @@ import {
   Copy,
   FileText,
   HelpCircle,
+  Info,
   XCircle,
 } from 'lucide-react';
 
@@ -14,6 +15,11 @@ const STATUS_BADGES = {
     label: 'Confirmed',
     className: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     Icon: CheckCircle2,
+  },
+  Partial: {
+    label: 'Confirmed + open items',
+    className: 'bg-sky-50 text-sky-900 border-sky-200',
+    Icon: Info,
   },
   Unclear: {
     label: 'Needs clarification',

@@ -1,101 +1,78 @@
 # BriefReady — Project Status
 
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## Current Status
 
-All core MVP features are implemented, deployed on Vercel (`https://brief-ready-bay-one.vercel.app/`), and upgraded with the post-testing accuracy and semantic-classification improvements requested after 10 manual test rounds.
+BriefReady is live on Vercel (`https://brief-ready-bay-one.vercel.app/`), backed by public GitHub repo `https://github.com/vanshkalkar20/BriefReady`.
+
+This latest update fixes the recurring logic issues identified during 5 rounds of manual production testing (deliverable completeness, milestone false contradictions, section-level status propagation, conditional-cap budget classification, brief placement accuracy, and category-specific client questions). **Local changes are verified and ready to commit & push.**
 
 ---
 
-## What Was Changed in This Upgrade
+## What Was Changed in This Update
 
-### 1. Requirement Data Model (`src/schemas/analysisSchema.js`, `api/_lib/promptBuilder.js`)
-- Extended allowed statuses from 3 to 5 distinct states:
-  - `Confirmed` — explicitly established by the client
-  - `Unclear` — mentioned, vague, or conditional (`if possible`, `maybe`, `might need`)
-  - `Missing` — not discussed (`quote: null`)
-  - `Not decided` — client explicitly stated they have not decided yet (must carry exact quote)
-  - `Contradictory` — two statements genuinely conflict (preserves both `quote` and `conflictingQuote`)
-- Added semantic metadata fields (backward-compatible with existing 5-field items):
-  - `kind`: `deliverable`, `specification`, `constraint`, `preference`, `decision`, `feature`, `asset`, `output_format`, `context`
-  - `valueState`: `explicit`, `undecided`, `unclear`, `conditional`, `contradictory`, `absent`, `existing_asset`, `needs_creation`, `not_available`
-  - `details`: preserves exact numbers, ranges, and alternatives
-  - `conflictingQuote`: preserves the second quote for contradictions and compatible pairs
-  - `relationship`: `none`, `contradiction`, `preferred_vs_acceptable`, `base_vs_max`, `draft_vs_final`, `conditional`
-- Added separate `securityNotices` array so embedded prompt-injection instructions never pollute requirement cards, brief fields, deliverables, or client questions.
+### 1. Deliverable Generation (`src/utils/briefGenerator.js`)
+- Now represents the full set of confirmed deliverables without turning every micro-feature into clutter or inventing deliverables on ultra-vague/exploratory requests:
+  - Main concrete product/service when scope exists (e.g., `Portfolio website (to be built)`, `E-commerce website (to be built)`, `Android mobile application (to be built)` — prefixed with brand name when explicitly confirmed).
+  - Confirmed functional modules & dashboards (e.g., contact form, shopping cart, restaurant-owner dashboard, delivery-partner functionality).
+  - Confirmed content creation work (`valueState: 'needs_creation'`, e.g., product descriptions, size charts, categories, technical specs, UI/UX design & screens), explicitly tagged `(production required)` so confirmed work is never confused with completed work.
+  - Setup, integration, and final handover work (hosting setup, domain registration, payment integration, Google Maps integration, push notifications, source code handover), explicitly tagged.
+  - Distinct video versions (`9:16`, `16:9`) and output formats (`MP4`, `PNG`, `SVG`).
+- Continues excluding bare project-type strings, specifications (`60–90 seconds`, `500 concurrent users`, `2,000 products`, `~18 minutes` raw footage), constraints (`3 revision rounds`, budgets, deadlines), and existing client assets from Confirmed deliverables.
+- Optional/conditional/undecided deliverables (e.g., loyalty programme, optional teaser, ratings & reviews, editable project files, post-launch maintenance) stay strictly in `Conditional / unclear deliverables`.
 
-### 2. Quote Verification & Semantic Safeguards (`src/utils/quoteVerifier.js`, `src/utils/semanticClassifier.js`, `src/utils/analysisPipeline.js`)
-- `quoteVerifier.js` now verifies quotes for all non-`Missing` statuses (`Confirmed`, `Unclear`, `Not decided`, `Contradictory`) and verifies `conflictingQuote` independently (stripping any unverifiable secondary quote and downgrading `Contradictory` → `Unclear`).
-- Added `src/utils/semanticClassifier.js` for deterministic JavaScript handling of:
-  - Prompt-injection separation into `securityNotices`
-  - Explicit `Not decided` states (budget, deadline, undecided direction)
-  - Conditional wording protection (`if possible`, `may need` cannot stay `Confirmed`)
-  - Colour contradictions and competing deadline detection
-  - Compatible preferred vs. acceptable deadline preservation
-  - Payment capability (`UPI`, `cash on delivery`) vs. `Payment gateway / provider` staying `Missing`
-  - Preventing project types and revision rounds from being typed as deliverables
+### 2. Milestone-Aware Contradiction Detection (`src/utils/semanticClassifier.js`, `api/_lib/promptBuilder.js`)
+- Added `classifyMilestoneKind()` distinguishing `first_draft`, `first_working_version`, `testing`, `final_delivery`, `complete_launch`, `preferred_deadline`, and `acceptable_deadline`.
+- Separate milestones (`first working version in 30 days` vs `complete launch in 20 days`; `first edited draft in 7 days` vs `final delivery in 14 days`; `initial testing in 60 days` vs `public launch in 75 days`) are preserved separately as `Confirmed` and **never** falsely flagged `Contradictory`.
+- If an earlier-stage milestone has a later day count than a later-stage milestone (e.g., 30 days vs 20 days), both stay `Confirmed` and a separate `Milestone sequence clarification` item generates a targeted question.
+- Only competing deadlines for the **same** milestone kind are flagged `Contradictory`.
+- Generalised colour contradiction detection across logo, website, app, and brand contexts (preserving NovaCart website colour conflicts while avoiding false positives on UI messages like `"red error messages"`).
+- Fixed `preferred delivery date` + `can accept delivery by` regex to capture verbatim clauses cleanly.
 
-### 3. Checklist Intelligence (`src/utils/decisionChecklist.js`)
-- When concrete features are already `Confirmed`, emits **"Additional features beyond those listed"** instead of falsely claiming all required features are missing.
-- Avoids duplicate generic `"Content: Missing"` items when existing client assets (`existing_asset`) and/or required content creation (`needs_creation`) are already extracted.
-- Respects `Not decided` and `Contradictory` entries as already addressed.
+### 3. Conditional-Cap Budgets & Optional Requirements (`src/utils/semanticClassifier.js`)
+- Fixed bug where `"if necessary"` downgraded confirmed budgets like `"₹75,000 preferred, up to ₹90,000 if necessary"` to `Unclear`. Budgets with a preferred amount + conditional max cap now stay **`Confirmed`** with `relationship: 'base_vs_max'`, preserving both values and conditions.
+- Added `OPTIONAL_PATTERNS` so optional features (`optional`, `later update`, `phase 2`, `may need`) never become `Confirmed` initial-scope deliverables.
 
-### 4. Draft Brief & Deliverables (`src/utils/briefGenerator.js`, `src/utils/copyFormatter.js`)
-- Replaced the 6-field generic brief with extensible **project-specific templates** (`website`, `logo design`, `video editing`, `mobile app`, `branding`, `content writing`) plus an **exploratory / discovery-stage brief** for `unknown` project types.
-- Enforces strict budget ↔ timeline separation so budget never leaks into deadlines or vice versa.
-- Guarantees zero dropped verified facts via an automatic `Additional Verified Details` catch-all field if any non-`Missing` item does not match a named field.
-- Preserves ranges, base-vs-max budgets, preferred-vs-acceptable deadlines, draft-vs-final timelines, existing-asset vs. needs-creation labels, negative statements, `Not decided`, and both quotes for `Contradictory` items.
-- Deliverables checklist now cleanly separates:
-  - **Confirmed deliverables** (excludes project types like `Website`/`Logo Design`/`Video Editing`, specifications like `60–90 seconds`, constraints like `3 revision rounds`, and existing client assets)
-  - **Conditional / unclear deliverables**
-  - **Items to be discussed** (unresolved project decisions, not deliverables)
-  - **Manually added by you** (kept separate and not quote-verified)
-- Exploratory (`unknown`) projects never invent confirmed deliverables.
+### 4. Section-Level Status Propagation & Brief Placement (`src/utils/briefGenerator.js`, `src/components/BriefSection.jsx`)
+- Added **`Partial`** (`"Confirmed + open items"`) section status so a confirmed requirement (e.g., Android, UPI/credit cards, MP4 output) is **never** downgraded to `"Needs clarification"` because another item in the same section is undecided or missing.
+- Mixed sections print explicit per-line status tags (`[Confirmed]`, `[Not decided]`, `[Optional / conditional]`, etc.).
+- Fixed `rawFootage` vs `desiredDuration` (raw/source footage never leaks into Desired Duration).
+- Fixed `platform` matching `/form/` bug (`platFORM` no longer routes into Features!).
+- Excluded authentication/login from `Capacity Requirements`.
+- Routed every item to its best single primary field (via `consumed` tracking) so items like `Restaurant-owner dashboard` never duplicate across sections.
+- Included brand/project names prominently in `Project Purpose & Brand`.
 
 ### 5. Context-Aware Client Questions (`src/utils/questionGenerator.js`)
-- Prioritises contradictions first (quoting both conflicting values).
-- Never re-asks confirmed topics (e.g., platforms when Android/iOS are confirmed, content ownership when photos are already supplied).
-- Generates targeted follow-ups (e.g., ~100 product descriptions, domain not purchased + hosting wanted, payment gateway when UPI/COD are confirmed, undecided subtitles/delivery partner app, additional features beyond confirmed ones).
-- Switches to **discovery-stage questions** when `projectType === 'unknown'` (avoiding premature revision/sign-off questions).
-
-### 6. UI Display Updates (`src/components/ReviewSection.jsx`, `BriefSection.jsx`, `DeliverablesSection.jsx`, `src/App.jsx`)
-- Preserved the existing visual identity and accessibility patterns while adding:
-  - `Not decided` and `Contradictory` status badges (colour + icon + text)
-  - `kind` pills on Review cards (`Deliverable`, `Specification`, `Constraint`, etc.)
-  - Dedicated **Ignored embedded instruction (security notice)** banner
-  - Paired/conflicting quote display and `Detail:` line on Review cards
-  - Three-group Deliverables Checklist layout
+- Fixed product count extraction (`findProductCount`) to read **only** from product description / product count items — preserves `"2,000 products"` instead of picking `"500 concurrent users"`.
+- Distinguishes website colour conflicts (*"overall website design"*) from logo colour conflicts (*"main logo"*).
+- Dedicated payment gateway question (*"Do you have a preferred payment gateway, or would you like us to recommend suitable options?"*) when payment methods are already confirmed.
+- Dedicated voiceover ownership question (*"Would you prefer to record the voiceover yourself, or should we arrange a professional voiceover artist?"*).
+- Dedicated questions for editable project files, optional ratings/reviews, loyalty programme, optional teaser, post-launch maintenance, iOS phase decision, and inverted milestone sequences.
+- Skips generic `"additional features"` questions when a detailed feature list (`>= 5` confirmed features) is already supplied.
 
 ---
 
-## Tests Added & Results
+## Test & Build Results
 
-- `tests/quoteVerifier.test.js` — **13 passed**
-- `tests/vagueWordDetector.test.js` — **7 passed**
-- `tests/decisionChecklist.test.js` — **7 passed**
-- `tests/regression.test.js` — **11 passed** (covers all 10 manual test scenarios + 1 guard test ensuring a delivery deadline + post-launch support window is not falsely flagged contradictory)
-
-**Total:** `4 test files passed, 38 tests passed (38)`  
-**Build (`npm run build`):** Passed cleanly in `705ms` (`dist/assets/index-CENl6y8p.js`, `dist/assets/index-nkfntXcM.css`).
-
----
-
-## Remaining Limitations
-
-- **Serverless rate limiting:** `api/_lib/rateLimiter.js` uses an in-memory `Map`, which is best-effort per warm Vercel instance (not distributed across instances).
-- **No persistence by design:** Results live only in browser memory and clear on refresh.
-- **Deterministic contradiction net is conservative:** Catches explicit colour conflicts, competing day/week/month deadlines, and preferred/acceptable deadline pairs deterministically; subtle domain-specific conflicts still rely partly on Gemini extraction.
-- **AI provider spikes:** Occasional temporary Gemini `503` high-demand spikes are retried automatically (up to 3 attempts) before showing a friendly error message.
-- **Static quote highlighting only:** Interactive click-to-highlight, client-reply ingestion, and `.txt`/Markdown export remain out of scope.
+- **Existing test suites (38 tests):**
+  - `tests/quoteVerifier.test.js` — **13 passed**
+  - `tests/vagueWordDetector.test.js` — **7 passed**
+  - `tests/decisionChecklist.test.js` — **7 passed**
+  - `tests/regression.test.js` — **11 passed**
+- **New production regression suite (6 tests added):**
+  - `tests/productionScenarios.test.js` — **6 passed** (LensCraft Studios, Urban Threads, NovaCart, WanderFrame, QuickBite, plus Milestone Examples A/B/C)
+- **Total:** **`5 test files passed, 44 tests passed, 0 failed`** (`400ms`)
+- **Production build (`npm run build`):** **Passed** in `773ms` (`dist/assets/index-DbjRXrjD.js`, `dist/assets/index-CWUs_GgP.css`)
+- **Security audit (`dist/`):** Clean (zero `GEMINI_API_KEY`, `GEMINI_MODEL`, or `GoogleGenAI` references in browser bundle).
 
 ---
 
-## Manual Testing Still Required
+## Remaining Known Limitations
 
-1. **Commit & push this upgrade to GitHub** so Vercel auto-redeploys the updated backend schema, prompt, deterministic modules, and UI.
-2. **Re-run all 10 real requests through the live Vercel UI** to visually confirm:
-   - The new `Not decided` and `Contradictory` badges, `kind` pills, and security-notice banner render cleanly on desktop and mobile.
-   - Copy Brief / Copy Questions / Copy All output reads cleanly in WhatsApp/email.
-   - Gemini returns all new schema fields reliably without excessive retries.
-3. **Spot-check inline editing integrity:** Confirm editing any `Missing` or `Not decided` field adds `"Edited manually"` and keeps its original verification status.
+- **Serverless rate limiting:** In-memory `Map` in `api/_lib/rateLimiter.js` provides best-effort per-instance protection (not distributed across Vercel instances).
+- **No persistence by design:** Browser memory only; refreshing clears all state.
+- **Transient Gemini `503` spikes:** Handled automatically via up to 3 attempts with short backoff.
+- **Heuristic safety net limits:** Deterministic milestone and colour conflict detectors handle common English patterns cleanly; highly unusual phrasing still depends on Gemini's structured extraction output.
+- **Out-of-scope features unchanged:** Interactive click-to-highlight, client-reply ingestion, `.txt`/Markdown export, accounts, and databases remain intentionally out of scope.
+- **Deployment pending:** Commit & push these latest local fixes to GitHub so Vercel auto-redeploys the updated production app.

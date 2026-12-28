@@ -18,7 +18,20 @@ export const COMMON_DECISIONS = [
     key: 'deadline',
     item: 'Deadline',
     category: 'Timeline',
-    keywords: ['deadline', 'timeline', 'delivery date', 'due date', 'launch date', 'turnaround'],
+    keywords: [
+      'deadline',
+      'timeline',
+      'delivery date',
+      'due date',
+      'launch date',
+      'turnaround',
+      'milestone',
+      'first draft',
+      'final delivery',
+      'working version',
+      'public launch',
+      'testing milestone',
+    ],
     reason: 'No specific delivery date or deadline was provided.',
     priority: 3,
   },
@@ -199,7 +212,22 @@ export const PROJECT_TYPE_CHECKLISTS = {
       key: 'user_types',
       item: 'User types',
       category: 'Scope',
-      keywords: ['user types', 'user roles', 'roles', 'customers', 'admin', 'target users', 'delivery partner'],
+      keywords: [
+        'user types',
+        'user roles',
+        'roles',
+        'customers',
+        'customer ordering',
+        'customer browsing',
+        'customer app',
+        'admin',
+        'target users',
+        'restaurant-owner',
+        'restaurant owner',
+        'owner dashboard',
+        'delivery partner',
+        'delivery-partner',
+      ],
       reason: 'The request does not define the types of users or roles the app will serve.',
       priority: 2,
     },
@@ -387,7 +415,36 @@ export function applyDecisionChecklist(items, projectType) {
   const hasExistingAsset = result.some((entry) => entry.valueState === 'existing_asset');
   const hasNeedsCreation = result.some((entry) => entry.valueState === 'needs_creation');
 
+  const hasConfirmedUserRoles =
+    result.some((e) => e.status === 'Confirmed' && /customer/i.test(e.item || '')) &&
+    result.some(
+      (e) =>
+        e.status === 'Confirmed' &&
+        /restaurant[- ]owner|admin|delivery[- ]partner/i.test(e.item || ''),
+    );
+
   for (const decision of checklist) {
+    // Skip generic "Deadline: Missing" when any confirmed/undecided/contradictory timeline milestone exists
+    if (
+      decision.key === 'deadline' &&
+      result.some(
+        (e) =>
+          e.status !== 'Missing' &&
+          e.status !== 'Unclear' &&
+          ((e.category || '').toLowerCase() === 'timeline' ||
+            /first\s+version|first[- ]working[- ]version|milestone|first\s+draft|final\s+delivery|public\s+launch/i.test(
+              e.item || '',
+            )),
+      )
+    ) {
+      continue;
+    }
+
+    // Skip generic "User types: Missing" when distinct user roles are already confirmed
+    if (decision.key === 'user_types' && hasConfirmedUserRoles) {
+      continue;
+    }
+
     // Handle Confirmed features vs. additional unknown features cleanly
     if (
       (decision.key === 'required_features' || decision.key === 'core_features') &&
