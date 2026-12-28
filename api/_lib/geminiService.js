@@ -54,38 +54,64 @@ export function createGeminiProvider() {
         unverifiedQuotes,
       });
 
-      try {
-        // NOTE: Do not pass deprecated sampling parameters (temperature, top_p, top_k),
-        // as newer Gemini Flash models (3.6+, 3.5 Flash-Lite) require omitting them.
-        const response = await ai.models.generateContent({
-          model,
-          contents: prompt,
-          config: {
-            systemInstruction: SYSTEM_INSTRUCTION,
-            responseMimeType: 'application/json',
-            responseJsonSchema: geminiResponseJsonSchema,
-          },
-        });
-
-        const text = typeof response?.text === 'string' ? response.text.trim() : '';
-        if (!text) {
-          throw new AiProviderError(
-            'EMPTY_AI_RESPONSE',
-            'The AI provider returned an empty response.',
-          );
-        }
-
-        return text;
-      } catch (err) {
-        if (err instanceof AiProviderError) {
-          throw err;
-        }
-        throw new AiProviderError(
-          'AI_PROVIDER_ERROR',
-          err?.message || 'Failed to communicate with the Gemini API.',
-          err,
+      const isTransientError = (err) => {
+        const status = err?.status || err?.code;
+        const msg = String(err?.message || '');
+        return (
+          status === 503 ||
+          status === 429 ||
+          msg.includes('"code":503') ||
+          msg.includes('"status":"UNAVAILABLE"') ||
+          msg.includes('high demand')
         );
+      };
+
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+      const maxTransientAttempts = 3;
+      let lastError = null;
+
+      for (let attempt = 1; attempt <= maxTransientAttempts; attempt++) {
+        try {
+          // NOTE: Do not pass deprecated sampling parameters (temperature, top_p, top_k),
+          // as newer Gemini Flash models (3.6+, 3.5 Flash-Lite) require omitting them.
+          const response = await ai.models.generateContent({
+            model,
+            contents: prompt,
+            config: {
+              systemInstruction: SYSTEM_INSTRUCTION,
+              responseMimeType: 'application/json',
+              responseJsonSchema: geminiResponseJsonSchema,
+            },
+          });
+
+          const text = typeof response?.text === 'string' ? response.text.trim() : '';
+          if (!text) {
+            throw new AiProviderError(
+              'EMPTY_AI_RESPONSE',
+              'The AI provider returned an empty response.',
+            );
+          }
+
+          return text;
+        } catch (err) {
+          if (err instanceof AiProviderError) {
+            throw err;
+          }
+          lastError = err;
+          if (attempt < maxTransientAttempts && isTransientError(err)) {
+            await sleep(attempt * 700);
+            continue;
+          }
+          break;
+        }
       }
+
+      throw new AiProviderError(
+        'AI_PROVIDER_ERROR',
+        lastError?.message || 'Failed to communicate with the Gemini API.',
+        lastError,
+      );
     },
   };
 }
