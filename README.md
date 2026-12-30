@@ -56,7 +56,8 @@ Instead of letting an AI write a free-form project brief, BriefReady separates *
 - **Three-group Deliverables Checklist:** Separates **Confirmed deliverables** (products, modules, `(production required)` content creation, `(setup / integration)` work, output formats, `(final handover)` items), **Conditional / unclear deliverables**, and **Items to be discussed (not deliverables)** — plus a separate **Manually added by you** section.
 - **Context-aware Client Questions:** 5–7 prioritised, editable questions targeting genuine conflicts, unresolved decisions, and missing details without repeating already-confirmed facts.
 - **Verification integrity & one-click copy:** Editing any field, note, or deliverable labels it **`Edited manually`** without changing its verification status to `Confirmed`. Copy Brief, Copy Questions, and Copy All output clean plain text for WhatsApp and email.
-- **Light, Dark & System theme system:** Clean three-option theme selector (`Light`, `Dark`, `System`) in the header with `System` as the default, FOUC-free early initialization via `<meta name="color-scheme">` and inline head script, live OS preference tracking, cross-tab sync, and persistent `localStorage` storage (`briefready-theme`).
+- **Branded responsive header & Light, Dark & System themes:** Official BR logo (`public/brand/briefready-logo.png`, transparent 256×256 PNG with subtle dark-mode contrast lift) paired with a refined `ThemeSelector` (`Light`, `Dark`, `System`, defaulting to `System`). Includes FOUC-free early initialization via `<meta name="color-scheme">` and inline head script, live OS preference tracking, cross-tab sync, and persistent `localStorage` storage (`briefready-theme`).
+- **Auto-sizing editable fields:** `AutoTextarea` grows smoothly with text length and viewport resizing so multi-line brief fields, client questions, and long deliverable names wrap cleanly on desktop and mobile without clipping or cramped scrollbars.
 - **Privacy-first by design:** No accounts, no database, and no persistent storage of client requests. Email addresses and phone numbers are masked as `[email]` and `[phone]` in the browser before sending to `/api/analyze` (and re-masked on the server as a safety net).
 
 ---
@@ -115,10 +116,14 @@ briefready/
 │       ├── geminiService.js        # Modular AI provider wrapper with transient 503/429 retries
 │       ├── promptBuilder.js        # Prompt-injection-safe instructions & data wrapper
 │       └── rateLimiter.js          # Best-effort in-memory MVP rate limiter
+├── public/
+│   └── brand/
+│       └── briefready-logo.png     # Official transparent 256×256 BR logo mark
 ├── src/
 │   ├── components/
+│   │   ├── AutoTextarea.jsx        # Auto-sizing textarea for clean wrapping on desktop/mobile
 │   │   ├── ErrorBoundary.jsx       # Runtime UI recovery card
-│   │   ├── Header.jsx              # Branding, section jump links & ThemeSelector
+│   │   ├── Header.jsx              # Official BR logo, branding, section nav & ThemeSelector
 │   │   ├── ThemeContext.jsx        # React theme context & cross-tab storage sync
 │   │   ├── ThemeSelector.jsx       # Accessible Light / Dark / System segmented control
 │   │   ├── RequestInput.jsx        # Textarea, sample requests, privacy notice, error banner
