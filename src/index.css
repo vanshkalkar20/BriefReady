@@ -1,15 +1,323 @@
 @import "tailwindcss";
 
+/* Bind Tailwind v4 dark: utilities to the resolved theme attribute set before first paint */
+@custom-variant dark (&:where([data-resolved-theme="dark"], [data-resolved-theme="dark"] *));
+
+:root {
+  color-scheme: light dark;
+
+  /* Raw light palette (matches BriefReady's original identity) */
+  --br-bg-app-light: #f8fafc;
+  --br-bg-surface-light: #ffffff;
+  --br-bg-subtle-light: #f1f5f9;
+  --br-bg-card-soft-light: #f8fafc;
+  --br-bg-input-light: #ffffff;
+  --br-bg-disabled-light: #f8fafc;
+  --br-bg-tooltip-light: #0f172a;
+  --br-bg-dropdown-light: #ffffff;
+  --br-bg-modal-light: #ffffff;
+
+  --br-text-primary-light: #0f172a;
+  --br-text-secondary-light: #475569;
+  --br-text-muted-light: #64748b;
+  --br-text-placeholder-light: #94a3b8;
+  --br-text-inverse-light: #ffffff;
+
+  --br-border-light: #e2e8f0;
+  --br-border-strong-light: #cbd5e1;
+  --br-divider-light: #e2e8f0;
+
+  --br-primary-light: #2563eb;
+  --br-primary-hover-light: #1d4ed8;
+  --br-primary-active-light: #1e40af;
+  --br-primary-disabled-light: #93c5fd;
+  --br-primary-disabled-text-light: #ffffff;
+  --br-primary-disabled-ring-light: transparent;
+  --br-link-light: #1d4ed8;
+  --br-link-hover-light: #1e40af;
+  --br-focus-light: #2563eb;
+
+  --br-shadow-card-light: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+  --br-shadow-toast-light: 0 10px 25px -5px rgb(15 23 42 / 0.2);
+
+  /* Raw dark palette (comfortable slate-navy, high contrast, never pure black/white glare) */
+  --br-bg-app-dark: #0b1120;
+  --br-bg-surface-dark: #111827;
+  --br-bg-subtle-dark: #1e293b;
+  --br-bg-card-soft-dark: #162032;
+  --br-bg-input-dark: #0f172a;
+  --br-bg-disabled-dark: #172033;
+  --br-bg-tooltip-dark: #e2e8f0;
+  --br-bg-dropdown-dark: #1e293b;
+  --br-bg-modal-dark: #111827;
+
+  --br-text-primary-dark: #f1f5f9;
+  --br-text-secondary-dark: #cbd5e1;
+  --br-text-muted-dark: #94a3b8;
+  --br-text-placeholder-dark: #64748b;
+  --br-text-inverse-dark: #0f172a;
+
+  --br-border-dark: #253349;
+  --br-border-strong-dark: #3b4d68;
+  --br-divider-dark: #1f2b40;
+
+  --br-primary-dark: #2563eb;
+  --br-primary-hover-dark: #1d4ed8;
+  --br-primary-active-dark: #1e40af;
+  --br-primary-disabled-dark: #1e293b;
+  --br-primary-disabled-text-dark: #94a3b8;
+  --br-primary-disabled-ring-dark: #334155;
+  --br-link-dark: #60a5fa;
+  --br-link-hover-dark: #93c5fd;
+  --br-focus-dark: #60a5fa;
+
+  --br-shadow-card-dark: 0 1px 3px 0 rgb(0 0 0 / 0.35);
+  --br-shadow-toast-dark: 0 10px 25px -5px rgb(0 0 0 / 0.55);
+
+  /* Active semantic tokens (fallback to light, flipped cleanly below) */
+  --color-bg-app: var(--br-bg-app-light);
+  --color-bg-surface: var(--br-bg-surface-light);
+  --color-bg-subtle: var(--br-bg-subtle-light);
+  --color-bg-card-soft: var(--br-bg-card-soft-light);
+  --color-bg-input: var(--br-bg-input-light);
+  --color-bg-disabled: var(--br-bg-disabled-light);
+  --color-bg-tooltip: var(--br-bg-tooltip-light);
+  --color-bg-dropdown: var(--br-bg-dropdown-light);
+  --color-bg-modal: var(--br-bg-modal-light);
+
+  --color-text-primary: var(--br-text-primary-light);
+  --color-text-secondary: var(--br-text-secondary-light);
+  --color-text-muted: var(--br-text-muted-light);
+  --color-text-placeholder: var(--br-text-placeholder-light);
+  --color-text-inverse: var(--br-text-inverse-light);
+
+  --color-border: var(--br-border-light);
+  --color-border-strong: var(--br-border-strong-light);
+  --color-divider: var(--br-divider-light);
+
+  --color-primary: var(--br-primary-light);
+  --color-primary-hover: var(--br-primary-hover-light);
+  --color-primary-active: var(--br-primary-active-light);
+  --color-primary-disabled: var(--br-primary-disabled-light);
+  --color-primary-disabled-text: var(--br-primary-disabled-text-light);
+  --color-primary-disabled-ring: var(--br-primary-disabled-ring-light);
+  --color-link: var(--br-link-light);
+  --color-link-hover: var(--br-link-hover-light);
+  --color-focus: var(--br-focus-light);
+
+  --shadow-card: var(--br-shadow-card-light);
+  --shadow-toast: var(--br-shadow-toast-light);
+
+  /* Native browser UI tokens */
+  --br-scrollbar-track: #e2e8f0;
+  --br-scrollbar-thumb: #64748b;
+}
+
+/* Reflect <meta name="color-scheme"> back into CSS color-scheme */
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+
+/* Fallback for dark theme when driven by OS preference or data-resolved-theme */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-resolved-theme="light"]) {
+    --color-bg-app: var(--br-bg-app-dark);
+    --color-bg-surface: var(--br-bg-surface-dark);
+    --color-bg-subtle: var(--br-bg-subtle-dark);
+    --color-bg-card-soft: var(--br-bg-card-soft-dark);
+    --color-bg-input: var(--br-bg-input-dark);
+    --color-bg-disabled: var(--br-bg-disabled-dark);
+    --color-bg-tooltip: var(--br-bg-tooltip-dark);
+    --color-bg-dropdown: var(--br-bg-dropdown-dark);
+    --color-bg-modal: var(--br-bg-modal-dark);
+
+    --color-text-primary: var(--br-text-primary-dark);
+    --color-text-secondary: var(--br-text-secondary-dark);
+    --color-text-muted: var(--br-text-muted-dark);
+    --color-text-placeholder: var(--br-text-placeholder-dark);
+    --color-text-inverse: var(--br-text-inverse-dark);
+
+    --color-border: var(--br-border-dark);
+    --color-border-strong: var(--br-border-strong-dark);
+    --color-divider: var(--br-divider-dark);
+
+    --color-primary: var(--br-primary-dark);
+    --color-primary-hover: var(--br-primary-hover-dark);
+    --color-primary-active: var(--br-primary-active-dark);
+    --color-primary-disabled: var(--br-primary-disabled-dark);
+  --color-primary-disabled-text: var(--br-primary-disabled-text-dark);
+  --color-primary-disabled-ring: var(--br-primary-disabled-ring-dark);
+    --color-link: var(--br-link-dark);
+    --color-link-hover: var(--br-link-hover-dark);
+    --color-focus: var(--br-focus-dark);
+
+    --shadow-card: var(--br-shadow-card-dark);
+    --shadow-toast: var(--br-shadow-toast-dark);
+
+    --br-scrollbar-track: #1e293b;
+    --br-scrollbar-thumb: #64748b;
+  }
+}
+
+:root[data-resolved-theme="dark"] {
+  color-scheme: dark;
+  --color-bg-app: var(--br-bg-app-dark);
+  --color-bg-surface: var(--br-bg-surface-dark);
+  --color-bg-subtle: var(--br-bg-subtle-dark);
+  --color-bg-card-soft: var(--br-bg-card-soft-dark);
+  --color-bg-input: var(--br-bg-input-dark);
+  --color-bg-disabled: var(--br-bg-disabled-dark);
+  --color-bg-tooltip: var(--br-bg-tooltip-dark);
+  --color-bg-dropdown: var(--br-bg-dropdown-dark);
+  --color-bg-modal: var(--br-bg-modal-dark);
+
+  --color-text-primary: var(--br-text-primary-dark);
+  --color-text-secondary: var(--br-text-secondary-dark);
+  --color-text-muted: var(--br-text-muted-dark);
+  --color-text-placeholder: var(--br-text-placeholder-dark);
+  --color-text-inverse: var(--br-text-inverse-dark);
+
+  --color-border: var(--br-border-dark);
+  --color-border-strong: var(--br-border-strong-dark);
+  --color-divider: var(--br-divider-dark);
+
+  --color-primary: var(--br-primary-dark);
+  --color-primary-hover: var(--br-primary-hover-dark);
+  --color-primary-active: var(--br-primary-active-dark);
+  --color-primary-disabled: var(--br-primary-disabled-dark);
+  --color-primary-disabled-text: var(--br-primary-disabled-text-dark);
+  --color-primary-disabled-ring: var(--br-primary-disabled-ring-dark);
+  --color-link: var(--br-link-dark);
+  --color-link-hover: var(--br-link-hover-dark);
+  --color-focus: var(--br-focus-dark);
+
+  --shadow-card: var(--br-shadow-card-dark);
+  --shadow-toast: var(--br-shadow-toast-dark);
+
+  --br-scrollbar-track: #1e293b;
+  --br-scrollbar-thumb: #64748b;
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --br-scrollbar-track: light-dark(#e2e8f0, #1e293b);
+    --br-scrollbar-thumb: light-dark(#64748b, #64748b);
+  }
+}
+
 @layer base {
   html {
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
       Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
     scroll-behavior: smooth;
+    background-color: var(--color-bg-app);
+    color: var(--color-text-primary);
+    accent-color: var(--color-primary);
+    scrollbar-color: var(--br-scrollbar-thumb) var(--br-scrollbar-track);
   }
 
-  /* Clear, accessible keyboard focus indicator across all interactive elements */
+  body {
+    background-color: var(--color-bg-app);
+    color: var(--color-text-primary);
+  }
+
+  /* Clear, accessible keyboard focus indicator in both themes */
   :focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: rgb(59 130 246 / 0.28);
+    color: var(--color-text-primary);
+  }
+}
+
+/* Centralised reusable surface helpers for clean, consistent component theming */
+@layer components {
+  .br-card {
+    background-color: var(--color-bg-surface);
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-card);
+  }
+
+  .br-panel-soft {
+    background-color: var(--color-bg-card-soft);
+    border: 1px solid var(--color-border);
+  }
+
+  .br-input {
+    background-color: var(--color-bg-input);
+    color: var(--color-text-primary);
+    border: 1px solid var(--color-border-strong);
+  }
+
+  .br-input::placeholder {
+    color: var(--color-text-placeholder);
+  }
+
+  .br-input:focus {
+    border-color: var(--color-focus);
+  }
+
+  .br-input:disabled {
+    background-color: var(--color-bg-disabled);
+    color: var(--color-text-muted);
+    cursor: not-allowed;
+  }
+
+  .br-btn-primary {
+    background-color: var(--color-primary);
+    color: #ffffff;
+    box-shadow: var(--shadow-card);
+  }
+
+  .br-btn-primary:hover:not(:disabled) {
+    background-color: var(--color-primary-hover);
+  }
+
+  .br-btn-primary:active:not(:disabled) {
+    background-color: var(--color-primary-active);
+  }
+
+  .br-btn-primary:disabled {
+    background-color: var(--color-primary-disabled);
+    color: var(--color-primary-disabled-text);
+    box-shadow: inset 0 0 0 1px var(--color-primary-disabled-ring);
+    cursor: not-allowed;
+  }
+
+  .br-btn-secondary {
+    background-color: var(--color-bg-surface);
+    color: var(--color-text-secondary);
+    border: 1px solid var(--color-border-strong);
+    box-shadow: var(--shadow-card);
+  }
+
+  .br-btn-secondary:hover:not(:disabled) {
+    background-color: var(--color-bg-subtle);
+    color: var(--color-text-primary);
+    border-color: var(--color-focus);
+  }
+
+  .br-btn-subtle {
+    background-color: var(--color-bg-subtle);
+    color: var(--color-text-secondary);
+    border: 1px solid var(--color-border);
+  }
+
+  .br-btn-subtle:hover:not(:disabled) {
+    background-color: var(--color-bg-card-soft);
+    color: var(--color-text-primary);
+    border-color: var(--color-focus);
+  }
+
+  .br-toast {
+    background-color: var(--color-bg-tooltip);
+    color: var(--color-text-inverse);
+    box-shadow: var(--shadow-toast);
   }
 }

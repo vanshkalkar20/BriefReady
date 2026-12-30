@@ -56,7 +56,8 @@ Instead of letting an AI write a free-form project brief, BriefReady separates *
 - **Three-group Deliverables Checklist:** Separates **Confirmed deliverables** (products, modules, `(production required)` content creation, `(setup / integration)` work, output formats, `(final handover)` items), **Conditional / unclear deliverables**, and **Items to be discussed (not deliverables)** — plus a separate **Manually added by you** section.
 - **Context-aware Client Questions:** 5–7 prioritised, editable questions targeting genuine conflicts, unresolved decisions, and missing details without repeating already-confirmed facts.
 - **Verification integrity & one-click copy:** Editing any field, note, or deliverable labels it **`Edited manually`** without changing its verification status to `Confirmed`. Copy Brief, Copy Questions, and Copy All output clean plain text for WhatsApp and email.
-- **Privacy-first by design:** No accounts, no database, and no persistent storage. Email addresses and phone numbers are masked as `[email]` and `[phone]` in the browser before sending to `/api/analyze` (and re-masked on the server as a safety net).
+- **Light, Dark & System theme system:** Clean three-option theme selector (`Light`, `Dark`, `System`) in the header with `System` as the default, FOUC-free early initialization via `<meta name="color-scheme">` and inline head script, live OS preference tracking, cross-tab sync, and persistent `localStorage` storage (`briefready-theme`).
+- **Privacy-first by design:** No accounts, no database, and no persistent storage of client requests. Email addresses and phone numbers are masked as `[email]` and `[phone]` in the browser before sending to `/api/analyze` (and re-masked on the server as a safety net).
 
 ---
 
@@ -117,7 +118,9 @@ briefready/
 ├── src/
 │   ├── components/
 │   │   ├── ErrorBoundary.jsx       # Runtime UI recovery card
-│   │   ├── Header.jsx              # Branding & section jump links
+│   │   ├── Header.jsx              # Branding, section jump links & ThemeSelector
+│   │   ├── ThemeContext.jsx        # React theme context & cross-tab storage sync
+│   │   ├── ThemeSelector.jsx       # Accessible Light / Dark / System segmented control
 │   │   ├── RequestInput.jsx        # Textarea, sample requests, privacy notice, error banner
 │   │   ├── ReviewSection.jsx       # Highlighted request + requirement cards + security banner
 │   │   ├── BriefSection.jsx        # Project-specific editable draft brief
@@ -128,6 +131,7 @@ briefready/
 │   ├── schemas/
 │   │   └── analysisSchema.js       # Zod schema + Gemini responseJsonSchema
 │   ├── utils/
+│   │   ├── theme.js                # Theme state, localStorage, matchMedia & DOM sync
 │   │   ├── requestPreparer.js      # PII masking, abbreviation-safe sentence splitter, limits
 │   │   ├── quoteVerifier.js        # Case/whitespace-only exact quote verification
 │   │   ├── vagueWordDetector.js    # Extendable vague-word list & detector
@@ -146,7 +150,8 @@ briefready/
 │   ├── decisionChecklist.test.js
 │   ├── regression.test.js          # 10-scenario core regression suite + guard check
 │   ├── productionScenarios.test.js # 5 manual production scenarios + milestone examples A/B/C
-│   └── edgeCases.test.js           # Abbreviations, special chars, limits, duplicates, security
+│   ├── edgeCases.test.js           # Abbreviations, special chars, limits, duplicates, security
+│   └── theme.test.js               # Light / Dark / System, persistence, overrides & fallback
 ├── .env.example
 ├── .gitignore                      # Blocks .env, .env.*, *.pdf; allows .env.example
 ├── PROJECT_STATUS.md
@@ -207,14 +212,15 @@ Never commit `.env`. `.gitignore` excludes `.env`, `.env.*`, and `*.pdf`, while 
 npm test
 ```
 
-Vitest runs unit, integration, regression, and edge-case tests across **6 test files**:
+Vitest runs unit, integration, regression, and edge-case tests across **7 test files**:
 
 - `tests/quoteVerifier.test.js` — exact quote matching, case/whitespace normalisation, null checks, masked quotes, fallback downgrading
 - `tests/vagueWordDetector.test.js` — default list, casing preservation, word boundaries, deduplication, downgrading lone vague words
 - `tests/decisionChecklist.test.js` — common & project-type checklists, deduplication, non-assumption rules
 - `tests/regression.test.js` — 10 real-world scenarios (vague website, photography portfolio, e-commerce, Brew Haven logo, fitness video, grocery app, bakery prompt injection, LearnBridge, NovaTech, exploratory clothing store) + support-window guard
 - `tests/productionScenarios.test.js` — LensCraft Studios, Urban Threads, NovaCart, WanderFrame, QuickBite, and Milestone Examples A/B/C
-- `tests/edgeCases.test.js` — `Rs.`/`No.` sentence splitting, special chars/emojis, length limits, duplicate AI items, repeated prompt injections, blank questions, oversized `413` payload guard
+- `tests/edgeCases.test.js` — `Rs.`/`No.` sentence splitting, special chars/emojis, length limits, duplicate AI items, repeated prompt injections, blank questions, oversized `413` payload guard, `conflictingQuote` deduplication
+- `tests/theme.test.js` — default System mode, Light/Dark restoration, OS change detection, manual override protection, invalid/unavailable `localStorage` handling
 
 ---
 
@@ -231,8 +237,7 @@ BriefReady is configured for **Vercel** via [vercel.json](vercel.json) (`framewo
 ## 12. Limitations
 
 - **Best-effort rate limiting:** `api/_lib/rateLimiter.js` uses an in-memory `Map`, which only limits requests per warm Vercel instance (not distributed across multiple instances).
-- **No persistence by design:** There is no login, database, or `localStorage`; refreshing clears all results and edits.
-- **Light mode only:** Dark mode and theme persistence are not currently implemented.
+- **No persistence of client requests:** There is no login, database, or storage of submitted project messages; refreshing clears all analysis results and edits. Only the user's theme preference (`briefready-theme`) is saved in `localStorage`.
 - **English-first heuristics:** The vague-word list and deterministic milestone/colour checks target common English phrasing.
 - **Transient AI provider spikes:** Occasional Gemini `503` high-demand errors are retried automatically (up to 3 attempts) before showing a friendly error.
 - **Static quote highlighting:** Highlighting is static inline text (no interactive click-to-highlight yet).
@@ -246,6 +251,5 @@ Potential next-phase enhancements (not currently implemented):
 - Interactive click-to-highlight linking between requirement cards and original text.
 - Pasting client replies to turn `Missing` / `Not decided` items into quote-verified updates.
 - Downloading briefs as `.txt` / Markdown or print-friendly PDF view.
-- Dark mode with theme preference support.
 - Distributed rate limiting (e.g., Upstash Redis) for production-scale traffic.
 - Support for Hinglish, Hindi, and Gujarati client requests.

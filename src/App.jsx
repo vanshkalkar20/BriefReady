@@ -286,7 +286,7 @@ export default function App() {
   const hasResults = Boolean(analysis);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-[var(--color-bg-app)] text-[var(--color-text-primary)]">
       <Header hasResults={hasResults} />
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
@@ -307,13 +307,13 @@ export default function App() {
           <div
             role="status"
             aria-live="polite"
-            className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-12 text-center shadow-xs"
+            className="br-card flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center"
           >
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600" aria-hidden="true" />
-            <p className="mt-3 text-sm font-semibold text-slate-900">
+            <Loader2 className="h-8 w-8 animate-spin text-[var(--color-primary)]" aria-hidden="true" />
+            <p className="mt-3 text-sm font-semibold text-[var(--color-text-primary)]">
               Checking your request against verified evidence…
             </p>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-[var(--color-text-muted)]">
               Masking personal info, extracting JSON, verifying exact quotes, and running safety
               checks.
             </p>
@@ -372,11 +372,13 @@ export default function App() {
             {/* Sticky-feeling summary copy bar */}
             <section
               aria-label="Copy options"
-              className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-xs"
+              className="br-card flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-4"
             >
               <div>
-                <p className="text-sm font-semibold text-slate-900">Ready to reply?</p>
-                <p className="text-xs text-slate-600">
+                <p className="text-sm font-semibold text-[var(--color-text-primary)]">
+                  Ready to reply?
+                </p>
+                <p className="text-xs text-[var(--color-text-secondary)]">
                   Copies as clean plain text ready for WhatsApp or email.
                 </p>
               </div>
@@ -391,10 +393,10 @@ export default function App() {
                       'Draft brief copied to clipboard.',
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800"
+                  className="br-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition"
                 >
                   {copiedKey === 'brief' ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
@@ -410,10 +412,10 @@ export default function App() {
                       'Client questions copied to clipboard.',
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-800"
+                  className="br-btn-secondary inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition"
                 >
                   {copiedKey === 'questions' ? (
-                    <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
                   ) : (
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   )}
@@ -429,7 +431,7 @@ export default function App() {
                       'Brief, deliverables, and questions copied to clipboard.',
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-700"
+                  className="br-btn-primary inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition"
                 >
                   {copiedKey === 'all' ? (
                     <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -445,19 +447,22 @@ export default function App() {
       </main>
 
       {/* Accessible copy success toast */}
-      <div aria-live="polite" className="fixed bottom-4 right-4 z-50">
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center sm:inset-x-auto sm:right-4 sm:justify-end"
+      >
         {copyMessage && (
-          <div className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-medium text-white shadow-lg">
-            <Check className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+          <div className="br-toast flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium">
+            <Check className="h-4 w-4 text-emerald-400 dark:text-emerald-600" aria-hidden="true" />
             {copyMessage}
           </div>
         )}
       </div>
 
-      <footer className="mt-8 border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-slate-500 sm:px-6">
+      <footer className="mt-8 border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-[var(--color-text-muted)] sm:px-6">
           <p>BriefReady — Nothing goes into the brief without a quote.</p>
-          <p>No accounts · No database · Results cleared on refresh</p>
+          <p>No accounts · No database · Requests cleared on refresh</p>
         </div>
       </footer>
     </div>
