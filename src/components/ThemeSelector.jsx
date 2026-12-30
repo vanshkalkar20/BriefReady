@@ -31,7 +31,7 @@ export default function ThemeSelector() {
     <div
       role="radiogroup"
       aria-label="Colour theme"
-      className="inline-flex shrink-0 items-center rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-0.5"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1"
     >
       {THEME_OPTIONS.map(({ id, label, Icon }, index) => {
         const isSelected = preference === id;
@@ -51,13 +51,18 @@ export default function ThemeSelector() {
             tabIndex={isSelected ? 0 : -1}
             onClick={() => setPreference(id)}
             onKeyDown={(e) => handleKeyDown(e, index)}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition sm:px-2.5 ${
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium leading-none transition ${
               isSelected
                 ? 'bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] shadow-xs ring-1 ring-[var(--color-border)]'
-                : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
+                : 'text-[var(--color-text-muted)] hover:bg-[var(--color-bg-surface)]/60 hover:text-[var(--color-text-primary)]'
             }`}
           >
-            <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <Icon
+              className={`h-3.5 w-3.5 shrink-0 ${
+                isSelected ? 'text-[var(--color-link)]' : ''
+              }`}
+              aria-hidden="true"
+            />
             <span className="hidden sm:inline">{label}</span>
           </button>
         );
