@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -190,6 +190,12 @@ export default function ReviewSection({
   const [draftName, setDraftName] = useState('');
   const [draftReason, setDraftReason] = useState('');
 
+  useEffect(() => {
+    setEditingId(null);
+    setDraftName('');
+    setDraftReason('');
+  }, [originalText]);
+
   const segments = useMemo(
     () => buildHighlightedSegments(originalText, items),
     [originalText, items],
@@ -247,7 +253,8 @@ export default function ReviewSection({
             1. Request Review
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            Every Confirmed and Unclear item is verified against an exact quote from your request.
+            Every Confirmed, Unclear, Not decided, and Contradictory item is verified against an
+            exact quote from your request.
           </p>
         </div>
 
@@ -327,7 +334,7 @@ export default function ReviewSection({
             <h3 className="text-sm font-semibold text-slate-800">
               Original Client Request
             </h3>
-            <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed whitespace-pre-wrap text-slate-900 sm:text-base">
+            <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm leading-relaxed whitespace-pre-wrap break-words text-slate-900 sm:text-base">
               {segments.map((seg, idx) => {
                 if (!seg.status) {
                   return <span key={idx}>{seg.text}</span>;
@@ -484,7 +491,8 @@ export default function ReviewSection({
                         <button
                           type="button"
                           onClick={() => saveEditing(entry)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700"
+                          disabled={!draftName.trim() || !draftReason.trim()}
+                          className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
                         >
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
                           Save note
@@ -534,13 +542,13 @@ export default function ReviewSection({
                         </p>
                       ) : (
                         <div className="mt-2 space-y-1.5">
-                          <blockquote className="rounded-lg border-l-2 border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-800">
+                          <blockquote className="rounded-lg border-l-2 border-slate-300 bg-slate-50 px-3 py-1.5 text-xs break-words text-slate-800">
                             <span className="font-medium text-slate-500">Quote: </span>
                             &ldquo;{entry.quote}&rdquo;
                           </blockquote>
                           {entry.conflictingQuote && (
                             <blockquote
-                              className={`rounded-lg border-l-2 px-3 py-1.5 text-xs ${
+                              className={`rounded-lg border-l-2 px-3 py-1.5 text-xs break-words ${
                                 entry.status === 'Contradictory'
                                   ? 'border-orange-400 bg-orange-50 text-orange-950'
                                   : 'border-blue-300 bg-blue-50/60 text-slate-800'

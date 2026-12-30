@@ -128,11 +128,14 @@ export default function BriefSection({ fields, onChangeField, onCopyBrief, copie
                 className="w-full resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm leading-relaxed text-slate-900 focus:border-blue-600"
               />
 
-              {field.userEdited && field.verificationStatus === 'Missing' && (
-                <p className="mt-1.5 text-[11px] text-slate-500">
-                  Original status remains Missing (manual text is not quote-verified).
-                </p>
-              )}
+              {field.userEdited &&
+                field.verificationStatus !== 'Confirmed' &&
+                field.verificationStatus !== 'Partial' && (
+                  <p className="mt-1.5 text-[11px] text-slate-500">
+                    Original status remains {field.verificationStatus} (manual text is not
+                    quote-verified).
+                  </p>
+                )}
             </div>
           );
         })}

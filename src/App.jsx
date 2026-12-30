@@ -50,6 +50,7 @@ export default function App() {
   const [copyMessage, setCopyMessage] = useState('');
   const copyTimerRef = useRef(null);
   const reviewTopRef = useRef(null);
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     return () => {
@@ -77,6 +78,8 @@ export default function App() {
   }
 
   function handleClear() {
+    requestSeqRef.current++;
+    setIsLoading(false);
     setRequestInput('');
     setError(null);
     setAnalysis(null);
@@ -97,6 +100,7 @@ export default function App() {
       return;
     }
 
+    const seq = ++requestSeqRef.current;
     setIsLoading(true);
     try {
       const response = await fetch('/api/analyze', {
@@ -105,12 +109,16 @@ export default function App() {
         body: JSON.stringify({ requestText: prepared.maskedText }),
       });
 
+      if (seq !== requestSeqRef.current) return;
+
       let data = null;
       try {
         data = await response.json();
       } catch {
         data = null;
       }
+
+      if (seq !== requestSeqRef.current) return;
 
       if (!response.ok) {
         const message =
@@ -152,11 +160,14 @@ export default function App() {
         reviewTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 60);
     } catch {
+      if (seq !== requestSeqRef.current) return;
       setError(
         'Network error: could not reach the BriefReady API. Check your connection and try again.',
       );
     } finally {
-      setIsLoading(false);
+      if (seq === requestSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   }
 

@@ -66,9 +66,10 @@ export function formatBriefForCopy(briefFields = [], deliverables = []) {
 }
 
 export function formatQuestionsForCopy(questions = []) {
+  const nonEmpty = questions.map((q) => q.text.trim()).filter(Boolean);
   const lines = ['Clarification Questions Before We Begin:', ''];
-  questions.forEach((q, idx) => {
-    lines.push(`${idx + 1}. ${q.text.trim()}`);
+  nonEmpty.forEach((text, idx) => {
+    lines.push(`${idx + 1}. ${text}`);
   });
   return lines.join('\n').trim();
 }

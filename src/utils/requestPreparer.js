@@ -81,7 +81,7 @@ export function splitIntoNumberedSentences(text) {
 
     for (const part of parts) {
       const candidate = buffer ? `${buffer} ${part}` : part;
-      const endsWithAbbrev = /\b(?:etc|e\.g|i\.e|vs|mr|mrs|ms|dr|approx)\.\s*$/i.test(part);
+      const endsWithAbbrev = /\b(?:etc|e\.g|i\.e|vs|mr|mrs|ms|dr|approx|rs|no)\.\s*$/i.test(part);
 
       if (endsWithAbbrev) {
         buffer = candidate;

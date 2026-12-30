@@ -65,8 +65,9 @@ function DeliverableRow({ item, onToggle, onRename, onRemove }) {
       <input
         type="text"
         value={item.name}
+        placeholder="Deliverable name"
         onChange={(e) => onRename(item.id, e.target.value)}
-        aria-label={`Deliverable name for ${item.name}`}
+        aria-label={item.name ? `Edit deliverable: ${item.name}` : 'Edit deliverable name'}
         className={`min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-sm transition hover:border-slate-200 focus:border-blue-500 focus:bg-white ${
           item.checked ? 'text-slate-900 font-medium' : 'text-slate-700'
         }`}

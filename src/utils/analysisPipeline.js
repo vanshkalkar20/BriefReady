@@ -7,10 +7,13 @@ import {
 import { applyDecisionChecklist } from './decisionChecklist.js';
 
 /**
- * Deduplicates Missing items with the same normalised requirement name.
+ * Deduplicates:
+ * - Missing items with the same normalised requirement name.
+ * - Exact duplicate non-Missing items sharing the same status, name, quote, and conflictingQuote.
  */
 function deduplicateItems(items) {
   const seenMissing = new Set();
+  const seenActive = new Set();
   const output = [];
 
   for (const entry of items) {
@@ -18,6 +21,10 @@ function deduplicateItems(items) {
       const key = entry.item.trim().toLowerCase();
       if (seenMissing.has(key)) continue;
       seenMissing.add(key);
+    } else {
+      const activeKey = `${entry.status}::${entry.item.trim().toLowerCase()}::${(entry.quote || '').trim().toLowerCase()}::${(entry.conflictingQuote || '').trim().toLowerCase()}`;
+      if (seenActive.has(activeKey)) continue;
+      seenActive.add(activeKey);
     }
     output.push(entry);
   }
@@ -72,10 +79,10 @@ export function runDeterministicSafetyChecks({
     return check.allVerified;
   });
 
-  // 3. Independent vague-word check (skips security-notice text by scanning clean text only)
+  // 3. Independent vague-word check (skips all occurrences of verified security-notice text)
   let textForVagueCheck = maskedText || '';
   for (const notice of verifiedNotices) {
-    textForVagueCheck = textForVagueCheck.replace(notice.quote, ' ');
+    textForVagueCheck = textForVagueCheck.split(notice.quote).join(' ');
   }
   const afterVerification = [...verification.verifiedItems, ...excludedFallbacks];
   const afterVagueCheck = applyVagueWordCheck(afterVerification, textForVagueCheck);

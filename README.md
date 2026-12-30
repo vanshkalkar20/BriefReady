@@ -2,82 +2,140 @@
 
 **Nothing goes into the brief without a quote.**
 
-BriefReady helps freelancers and small teams turn vague client project requests (from WhatsApp, email, or chat) into structured, editable, and quote-verified project briefs — in under a minute, with zero invented assumptions.
+BriefReady is a single-page web application that turns vague client project requests into structured, evidence-backed, editable project briefs, deliverables checklists, and prioritised client questions.
+
+- **Live Deployment:** https://brief-ready-bay-one.vercel.app/
+- **Repository:** https://github.com/vanshkalkar20/BriefReady
+- **Built for:** Freelancers, solo developers, designers, and small agencies handling unstructured client messages from WhatsApp, email, or chat.
 
 ---
 
-## 1. Project Overview
+## 1. The Problem
 
-Clients often send brief messages like:
+Clients rarely send complete specifications. They write short, ambiguous messages such as:
 
 > *"Build a modern website quickly."*
 
-Without clarifying scope, features, content ownership, deadlines, and definition of done, projects run into misunderstandings and unpaid revisions. BriefReady focuses strictly on the first five minutes after a request arrives — before you quote or start work.
+When freelancers start work or quote a price without resolving missing scope, features, content ownership, deadlines, or definitions of done, both sides form different expectations. The result is scope creep, disputes, and unpaid revisions.
 
-**Core principle:** *Never present an assumption as a fact.* Anything not explicitly supported by an exact quote from the client's message is classified as **Unclear** or **Missing**, and unresolved fields in the draft brief display **"To be confirmed."**
-
----
-
-## 2. Main Features
-
-- **Single-page input + 5 clickable sample requests** (no login, no database, no accounts).
-- **Privacy-first preprocessing:** Email addresses and phone numbers are masked as `[email]` and `[phone]` in the browser **before** sending to `/api/analyze`, and re-masked on the server as a safety net. The original unmasked text stays in browser memory only.
-- **Prompt-injection guard:** Client messages are wrapped as untrusted quoted data inside `<CLIENT_REQUEST_DATA>` tags and the AI is restricted to a fixed JSON schema.
-- **Strict Zod validation:** Rejects malformed AI JSON and retries once with the validation error before showing a friendly error.
-- **Deterministic quote verifier:** Checks every `Confirmed` and `Unclear` quote exists literally in the masked text (normalising only letter case and whitespace). Invalid quotes trigger one retry; items that still fail are downgraded to `Missing` with a visible warning.
-- **Independent vague-word detector:** Catches subjective terms (`modern`, `simple`, `ASAP`, `quickly`, `user-friendly`, `etc.`, `clean`, `nice`, `professional`, `soon`, `good`, `attractive`, `fast`, `easy`, `high-quality`) even if the AI misses them.
-- **Project-type decision checklist:** Ensures critical decisions for `website`, `logo design`, `video editing`, `mobile app`, `branding`, `content writing`, and `unknown` are never silently skipped.
-- **Two-column Review screen:** Highlighted original request (green = Confirmed, amber = Unclear, missing summary bar in red) alongside labelled cards using colour + icon + text.
-- **Deterministic Draft Brief:** Generated purely by JavaScript from verified items only, labelled **DRAFT – REVIEW BEFORE SENDING**.
-- **Deliverables Checklist:** Tickable, editable, addable, and removable items; manually added items stay clearly separated from quote-verified items.
-- **5–7 Prioritised Client Questions:** Ordered by project impact (scope and features first, design preferences last), fully editable.
-- **One-click plain-text copy:** Copy Brief, Copy Questions, and Copy All formatted for WhatsApp and email.
-- **Verification integrity:** Editing any requirement, brief field, or deliverable marks it as **Edited manually** and never automatically changes a `Missing` item to `Confirmed`.
+AI assistants often make this worse by "helpfully" inventing five-page sites, contact forms, budgets, or timelines that the client never asked for.
 
 ---
 
-## 3. Technology Stack
+## 2. The Solution
 
-- **Frontend:** React 19, Vite, Tailwind CSS, `lucide-react` (JavaScript)
-- **Backend:** One Node.js serverless API function on Vercel (`/api/analyze`)
-- **AI:** Google Gemini API (`@google/genai`), reading `GEMINI_API_KEY` and `GEMINI_MODEL` from server environment variables behind a modular provider interface (Groq or another provider can be added later)
-- **Validation:** Zod
-- **Deterministic checks:** Plain JavaScript modules independent of Gemini
-- **Testing:** Vitest
-- **Hosting:** GitHub (public repository) + Vercel
+BriefReady focuses on the **first five minutes after a client request arrives** — before quoting a price or writing code.
+
+Instead of letting an AI write a free-form project brief, BriefReady separates **extraction** from **verification and assembly**:
+
+1. **Google Gemini** extracts structured JSON requirement candidates only.
+2. **Deterministic JavaScript checks** verify every quote literally exists in the request, detect vague wording, isolate prompt-injection attempts, classify explicit states (`Confirmed`, `Unclear`, `Missing`, `Not decided`, `Contradictory`), preserve distinct milestones, and apply project-type decision checklists.
+3. **Deterministic generators** assemble the Draft Project Brief, Deliverables Checklist, and Client Questions strictly from verified evidence. Unresolved details always read **"To be confirmed."**
 
 ---
 
-## 4. Folder Structure
+## 3. Core Features
+
+- **Structured requirement extraction** across `website`, `logo design`, `video editing`, `mobile app`, `branding`, `content writing`, and `unknown` (exploratory) requests.
+- **Five distinct requirement states** (always displayed with colour, icon, and text label):
+  - `Confirmed` — explicitly established with a verbatim quote
+  - `Unclear` — vague, subjective, or conditional (`"modern"`, `"quickly"`, `"if possible"`, optional features)
+  - `Missing` — not discussed (`quote: null`)
+  - `Not decided` — client explicitly states they have not decided yet (with verbatim quote)
+  - `Contradictory` — genuinely conflicting statements (preserving **both** verbatim quotes)
+- **Deterministic quote verification:** Normalises only letter case and whitespace (no fuzzy matching). Invalid quotes trigger one retry; items that still fail are downgraded to `Missing` with a visible warning.
+- **Independent vague-word detector:** Flags subjective terms (`modern`, `simple`, `ASAP`, `quickly`, `user-friendly`, `etc.`, `clean`, `nice`, `professional`, `soon`, `good`, `attractive`, `fast`, `easy`, `high-quality`) even if Gemini misses them.
+- **Semantic classification & milestone handling:**
+  - Keeps distinct milestones (`first draft` vs. `final delivery`, `testing` vs. `public launch`, `first working version` vs. `complete launch`) separate without flagging false contradictions.
+  - Preserves preferred + conditional maximum budgets (e.g., *"₹75,000 preferred, up to ₹90,000 if necessary"*) as `Confirmed`.
+  - Distinguishes existing client assets (e.g., photos, logo, written voiceover script) from content creation work (production required) and unresolved production ownership (e.g., unrecorded voiceover).
+  - Separates payment methods/capability from unresolved payment gateway selection.
+- **Prompt-injection isolation:** Client text is wrapped inside `<CLIENT_REQUEST_DATA>` tags, and embedded override instructions are isolated into a separate **security notice** banner — never entering the brief, deliverables, or questions.
+- **Project-type decision checklists:** Ensures critical decisions for each project type are never silently skipped, while avoiding redundant flags when pages, user roles, features, or milestones are already confirmed.
+- **Project-specific Draft Project Brief:** Tailored fields per project category (plus an exploratory/discovery brief for `unknown` requests) with **`Partial`** (`Confirmed + open items`) section status so confirmed facts are never downgraded. Marked **`DRAFT – REVIEW BEFORE SENDING`**.
+- **Three-group Deliverables Checklist:** Separates **Confirmed deliverables** (products, modules, `(production required)` content creation, `(setup / integration)` work, output formats, `(final handover)` items), **Conditional / unclear deliverables**, and **Items to be discussed (not deliverables)** — plus a separate **Manually added by you** section.
+- **Context-aware Client Questions:** 5–7 prioritised, editable questions targeting genuine conflicts, unresolved decisions, and missing details without repeating already-confirmed facts.
+- **Verification integrity & one-click copy:** Editing any field, note, or deliverable labels it **`Edited manually`** without changing its verification status to `Confirmed`. Copy Brief, Copy Questions, and Copy All output clean plain text for WhatsApp and email.
+- **Privacy-first by design:** No accounts, no database, and no persistent storage. Email addresses and phone numbers are masked as `[email]` and `[phone]` in the browser before sending to `/api/analyze` (and re-masked on the server as a safety net).
+
+---
+
+## 4. How BriefReady Works
+
+```text
+Client request (paste or sample)
+        ↓
+Browser PII masking ([email] / [phone]) & length check
+        ↓
+POST /api/analyze (Vercel serverless function)
+        ↓
+Rate limit · Re-mask PII · Number sentences · Wrap as <CLIENT_REQUEST_DATA>
+        ↓
+Google Gemini structured JSON extraction (+ 1 schema retry if invalid)
+        ↓
+Quote verifier (+ 1 retry; invalid quotes downgraded to Missing with warning)
+        ↓
+Prompt-injection isolator · Vague-word detector · Semantic classifier · Checklist
+        ↓
+Two-column Review · Draft Project Brief · Deliverables Checklist · Client Questions
+        ↓
+Edit in browser (status integrity preserved) · Copy plain text
+```
+
+---
+
+## 5. Application Screenshots
+
+No static screenshots are committed to the repository yet. You can try the live application directly at **https://brief-ready-bay-one.vercel.app/** using any of the five built-in sample requests.
+
+---
+
+## 6. Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React `19.3.1`, Vite `8.4.6`, Tailwind CSS `4.3.5`, `lucide-react` `1.96.0` (JavaScript) |
+| Backend | One Node.js serverless function on Vercel (`api/analyze.js`) |
+| AI Provider | Google Gemini API via `@google/genai` `3.12.0` (`GEMINI_API_KEY` & `GEMINI_MODEL` server-side only) |
+| Schema Validation | Zod `4.6.7` |
+| Deterministic Logic | Plain ES modules (quote verifier, vague-word detector, semantic classifier, checklist, generators) |
+| Testing | Vitest `5.1.2` |
+| Hosting | GitHub (public repository) + Vercel |
+
+---
+
+## 7. Architecture
 
 ```text
 briefready/
 ├── api/
 │   ├── analyze.js                  # Single Vercel serverless endpoint (POST /api/analyze)
-│   └── _lib/                       # Server-only helpers (not exposed as API routes)
-│       ├── geminiService.js        # Modular Gemini provider wrapper
-│       ├── promptBuilder.js        # Prompt-injection-safe instructions & wrapper
-│       └── rateLimiter.js          # Basic best-effort in-memory rate limiter
+│   └── _lib/                       # Server-only helpers (not exposed as routes)
+│       ├── geminiService.js        # Modular AI provider wrapper with transient 503/429 retries
+│       ├── promptBuilder.js        # Prompt-injection-safe instructions & data wrapper
+│       └── rateLimiter.js          # Best-effort in-memory MVP rate limiter
 ├── src/
 │   ├── components/
-│   │   ├── Header.jsx
-│   │   ├── RequestInput.jsx
-│   │   ├── ReviewSection.jsx
-│   │   ├── BriefSection.jsx
-│   │   ├── DeliverablesSection.jsx
-│   │   └── QuestionsSection.jsx
+│   │   ├── ErrorBoundary.jsx       # Runtime UI recovery card
+│   │   ├── Header.jsx              # Branding & section jump links
+│   │   ├── RequestInput.jsx        # Textarea, sample requests, privacy notice, error banner
+│   │   ├── ReviewSection.jsx       # Highlighted request + requirement cards + security banner
+│   │   ├── BriefSection.jsx        # Project-specific editable draft brief
+│   │   ├── DeliverablesSection.jsx # Confirmed / Conditional / To discuss / Manual checklist
+│   │   └── QuestionsSection.jsx    # Prioritised editable client questions
 │   ├── data/
-│   │   └── sampleRequests.js
+│   │   └── sampleRequests.js       # 5 clickable sample requests
 │   ├── schemas/
-│   │   └── analysisSchema.js       # Zod schema + Gemini JSON schema
+│   │   └── analysisSchema.js       # Zod schema + Gemini responseJsonSchema
 │   ├── utils/
-│   │   ├── requestPreparer.js      # PII masking, sentence numbering, length checks
-│   │   ├── quoteVerifier.js        # Exact quote check (case + whitespace only)
+│   │   ├── requestPreparer.js      # PII masking, abbreviation-safe sentence splitter, limits
+│   │   ├── quoteVerifier.js        # Case/whitespace-only exact quote verification
 │   │   ├── vagueWordDetector.js    # Extendable vague-word list & detector
+│   │   ├── semanticClassifier.js   # Injection isolation, Not decided, milestones, contradictions
 │   │   ├── decisionChecklist.js    # Common + 7 project-type checklists
-│   │   ├── analysisPipeline.js     # Combines deterministic safety checks
-│   │   ├── briefGenerator.js       # Draft brief + deliverables builder
-│   │   ├── questionGenerator.js    # 5–7 prioritised questions builder
+│   │   ├── analysisPipeline.js     # Orchestrates all deterministic checks
+│   │   ├── briefGenerator.js       # Project-specific brief + 3-group deliverables builder
+│   │   ├── questionGenerator.js    # Context-aware prioritised question builder
 │   │   └── copyFormatter.js        # WhatsApp/email plain-text formatters
 │   ├── App.jsx
 │   ├── main.jsx
@@ -85,128 +143,109 @@ briefready/
 ├── tests/
 │   ├── quoteVerifier.test.js
 │   ├── vagueWordDetector.test.js
-│   └── decisionChecklist.test.js
+│   ├── decisionChecklist.test.js
+│   ├── regression.test.js          # 10-scenario core regression suite + guard check
+│   ├── productionScenarios.test.js # 5 manual production scenarios + milestone examples A/B/C
+│   └── edgeCases.test.js           # Abbreviations, special chars, limits, duplicates, security
 ├── .env.example
-├── .gitignore
-├── index.html
-├── package.json
+├── .gitignore                      # Blocks .env, .env.*, *.pdf; allows .env.example
+├── PROJECT_STATUS.md
 ├── vercel.json
-├── vite.config.js
-└── README.md
+└── vite.config.js
 ```
 
 ---
 
-## 5. Application Architecture
+## 8. Getting Started
 
-1. The user pastes one client request into the browser and clicks **Review Request**.
-2. `requestPreparer.js` masks emails and phone numbers locally and checks input length. The original unmasked message remains strictly in React memory.
-3. The masked text is sent to `POST /api/analyze` (Vercel serverless function).
-4. The serverless function applies basic rate limiting, re-masks PII as a safety net, splits the text into numbered sentences, and wraps it as `<CLIENT_REQUEST_DATA>`.
-5. Gemini extracts structured JSON only — never a free-form brief.
-6. Zod validates the JSON (retrying once with validation errors if invalid).
-7. `quoteVerifier.js` checks every `Confirmed` and `Unclear` quote against the masked text (retrying once if any quote fails; still-invalid items become `Missing` with a warning).
-8. `vagueWordDetector.js` and `decisionChecklist.js` run deterministically in JavaScript.
-9. The browser displays the Review screen and generates the Draft Brief, Deliverables Checklist, and 5–7 Client Questions purely in JavaScript.
-
----
-
-## 6. Local Installation
-
-Prerequisites: **Node.js (LTS)** and **Git**.
+**Prerequisites:** Node.js (LTS) and Git.
 
 ```bash
-git clone <your-public-repo-url>
-cd briefready
+git clone https://github.com/vanshkalkar20/BriefReady.git
+cd BriefReady
 npm install
 ```
 
----
+Copy `.env.example` to `.env` and fill in your values (see Section 9).
 
-## 7. Environment Variable Configuration
-
-Copy `.env.example` to `.env`:
-
-```bash
-cp .env.example .env
-```
-
-(On Windows PowerShell: `Copy-Item .env.example .env`)
-
-Then fill in both values in `.env`:
-
-```env
-GEMINI_API_KEY=your_actual_gemini_api_key
-GEMINI_MODEL=gemini-3.5-flash-lite
-```
-
-> **Security:** Never commit `.env` or put real API keys in frontend code. `.gitignore` excludes `.env`, `.env.*`, and `*.pdf`, while explicitly allowing `.env.example`.
-
----
-
-## 8. How to Obtain a Gemini API Key
-
-1. Open [Google AI Studio](https://aistudio.google.com/apikey) and sign in with your Google account.
-2. Click **Create API key**.
-3. Copy the key and paste it into `GEMINI_API_KEY` in your local `.env` (and later in Vercel Environment Variables).
-4. Choose a currently supported Gemini Flash model (for example `gemini-3.5-flash-lite` or `gemini-3.6-flash`) for `GEMINI_MODEL`.
-
----
-
-## 9. Running Locally
-
-Because BriefReady uses a Vercel serverless function (`/api/analyze`), running `npm run dev` alone only serves the React frontend. To test both the frontend and `/api/analyze` locally, use the **Vercel CLI**:
+To run **both** the React frontend and `/api/analyze` serverless function locally:
 
 ```bash
 npm install -g vercel
 vercel dev
 ```
 
-Open the local URL shown in your terminal (usually `http://localhost:3000`).
+*(Note: `npm run dev` runs Vite only and does not serve `/api/analyze`.)*
 
----
-
-## 10. Running Unit Tests
-
-```bash
-npm test
-```
-
-Vitest runs unit tests for all three deterministic modules:
-- `tests/quoteVerifier.test.js`
-- `tests/vagueWordDetector.test.js`
-- `tests/decisionChecklist.test.js`
-
----
-
-## 11. Building for Production
+To create a production build:
 
 ```bash
 npm run build
 ```
 
-Production assets are emitted to `dist/`. None of the server code (`api/`) or environment variables (`GEMINI_API_KEY`, `GEMINI_MODEL`) are included in the browser bundle.
+---
+
+## 9. Environment Configuration
+
+Copy `.env.example` to `.env`:
+
+```env
+GEMINI_API_KEY=your_api_key_here
+GEMINI_MODEL=your_supported_flash_model
+```
+
+- **`GEMINI_API_KEY`:** Create a key at [Google AI Studio](https://aistudio.google.com/apikey). Stored strictly on the server — never exposed in browser JavaScript.
+- **`GEMINI_MODEL`:** A currently supported Gemini Flash model (for example `gemini-3.5-flash-lite` or `gemini-3.6-flash`).
+
+Never commit `.env`. `.gitignore` excludes `.env`, `.env.*`, and `*.pdf`, while explicitly allowing `.env.example`.
 
 ---
 
-## 12. Deploying to Vercel
+## 10. Testing
 
-1. Push this repository to a **public GitHub repository** (confirm `.env` and any PDFs are not committed).
-2. Log in to [Vercel](https://vercel.com) and click **Add New → Project**.
-3. Import your `briefready` GitHub repository.
-4. Keep the detected **Vite** settings (`npm run build`, output directory `dist`).
-5. Under **Environment Variables**, add:
-   - `GEMINI_API_KEY` — your Google Gemini API key
-   - `GEMINI_MODEL` — your supported Gemini Flash model name (e.g., `gemini-3.5-flash-lite`)
-6. Click **Deploy**.
-7. Open the deployed URL, run a sample request, and confirm `/api/analyze` returns verified JSON and refreshing the page loads cleanly.
+```bash
+npm test
+```
+
+Vitest runs unit, integration, regression, and edge-case tests across **6 test files**:
+
+- `tests/quoteVerifier.test.js` — exact quote matching, case/whitespace normalisation, null checks, masked quotes, fallback downgrading
+- `tests/vagueWordDetector.test.js` — default list, casing preservation, word boundaries, deduplication, downgrading lone vague words
+- `tests/decisionChecklist.test.js` — common & project-type checklists, deduplication, non-assumption rules
+- `tests/regression.test.js` — 10 real-world scenarios (vague website, photography portfolio, e-commerce, Brew Haven logo, fitness video, grocery app, bakery prompt injection, LearnBridge, NovaTech, exploratory clothing store) + support-window guard
+- `tests/productionScenarios.test.js` — LensCraft Studios, Urban Threads, NovaCart, WanderFrame, QuickBite, and Milestone Examples A/B/C
+- `tests/edgeCases.test.js` — `Rs.`/`No.` sentence splitting, special chars/emojis, length limits, duplicate AI items, repeated prompt injections, blank questions, oversized `413` payload guard
 
 ---
 
-## 13. Known Limitations
+## 11. Deployment
 
-- **Serverless rate limiting is best-effort only:** `api/_lib/rateLimiter.js` uses an in-memory `Map`. On Vercel, multiple serverless instances may run concurrently and cold starts reset memory, so this does **not** provide reliable distributed rate limiting across instances. For production scale, use a shared store such as Upstash Redis.
-- **No persistence by design:** There is no database, login, or `localStorage`. Refreshing the browser clears all results and edits.
-- **Static quote highlighting only:** Interactive click-to-highlight, pasting client replies into the brief, and `.txt`/Markdown file export are intentionally out of scope for this version.
-- **External AI processing:** Masked request text is sent to Google Gemini for extraction; its data-handling and retention policies apply.
-- **English-first vague-word list:** The default vague-word list covers common English terms (though the list is extendable in `src/utils/vagueWordDetector.js`).
+BriefReady is configured for **Vercel** via [vercel.json](vercel.json) (`framework: "vite"`, `buildCommand: "npm run build"`, `outputDirectory: "dist"`, SPA rewrite excluding `/api/*`).
+
+1. Import the GitHub repository into [Vercel](https://vercel.com/new).
+2. Add `GEMINI_API_KEY` (locked/sensitive) and `GEMINI_MODEL` in **Environment Variables** (`Production & preview`).
+3. Deploy — pushes to `main` redeploy automatically.
+
+---
+
+## 12. Limitations
+
+- **Best-effort rate limiting:** `api/_lib/rateLimiter.js` uses an in-memory `Map`, which only limits requests per warm Vercel instance (not distributed across multiple instances).
+- **No persistence by design:** There is no login, database, or `localStorage`; refreshing clears all results and edits.
+- **Light mode only:** Dark mode and theme persistence are not currently implemented.
+- **English-first heuristics:** The vague-word list and deterministic milestone/colour checks target common English phrasing.
+- **Transient AI provider spikes:** Occasional Gemini `503` high-demand errors are retried automatically (up to 3 attempts) before showing a friendly error.
+- **Static quote highlighting:** Highlighting is static inline text (no interactive click-to-highlight yet).
+
+---
+
+## 13. Future Improvements
+
+Potential next-phase enhancements (not currently implemented):
+
+- Interactive click-to-highlight linking between requirement cards and original text.
+- Pasting client replies to turn `Missing` / `Not decided` items into quote-verified updates.
+- Downloading briefs as `.txt` / Markdown or print-friendly PDF view.
+- Dark mode with theme preference support.
+- Distributed rate limiting (e.g., Upstash Redis) for production-scale traffic.
+- Support for Hinglish, Hindi, and Gujarati client requests.

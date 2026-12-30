@@ -27,19 +27,27 @@ async function parseRequestBody(req) {
     return req.body;
   }
   if (typeof req.body === 'string') {
+    if (req.body.length > 32_768) {
+      throw new Error('PAYLOAD_TOO_LARGE');
+    }
     return JSON.parse(req.body);
   }
 
   return new Promise((resolve, reject) => {
     let raw = '';
+    let settled = false;
     req.on('data', (chunk) => {
+      if (settled) return;
       raw += chunk;
       // Guard against oversized payloads (~32 KB)
       if (raw.length > 32_768) {
+        settled = true;
         reject(new Error('PAYLOAD_TOO_LARGE'));
       }
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       if (!raw.trim()) {
         resolve({});
         return;
@@ -50,7 +58,11 @@ async function parseRequestBody(req) {
         reject(new Error('INVALID_JSON_BODY'));
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }
 
@@ -194,21 +206,25 @@ export default async function handler(req, res) {
     const firstCheck = verifyQuotes(extraction.data.items, prepared.maskedText);
     if (!firstCheck.allVerified) {
       quoteRetried = true;
-      const retryExtraction = await extractWithSchemaRetry(
-        provider,
-        prepared.numberedText,
-        firstCheck.rejectedItems.map((entry) => ({
-          item: entry.item,
-          quote: entry.quote,
-        })),
-      );
+      try {
+        const retryExtraction = await extractWithSchemaRetry(
+          provider,
+          prepared.numberedText,
+          firstCheck.rejectedItems.map((entry) => ({
+            item: entry.item,
+            quote: entry.quote,
+          })),
+        );
 
-      if (retryExtraction.ok) {
-        extraction = retryExtraction;
-        schemaRetried = schemaRetried || retryExtraction.schemaRetried;
+        if (retryExtraction.ok) {
+          extraction = retryExtraction;
+          schemaRetried = schemaRetried || retryExtraction.schemaRetried;
+        }
+      } catch (retryErr) {
+        // If the optional quote-correction retry hits a transient AI error, fall back
+        // to the first valid extraction so deterministic checks safely downgrade bad quotes to Missing.
+        console.warn('[BriefReady] Quote retry skipped after AI error:', retryErr?.message || retryErr);
       }
-      // If the retry fails schema validation, we fall back to re-running the deterministic
-      // checks on the first valid extraction (so rejected items are safely excluded as Missing).
     }
 
     // Run full deterministic safety pipeline: isolate prompt injections, re-verify quotes,
